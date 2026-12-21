@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|timeline|beats``."""
 
 from __future__ import annotations
 
@@ -6,10 +6,12 @@ import argparse
 import json
 import sys
 
+from .beats import BeatError, plan_beats
 from .check import CheckReport, Issue, check_scene
 from .render import RenderError, render
 from .scene import SceneError, load_scene
 from .storyboard import StoryboardError, storyboard
+from .timeline import TimelineError, load_timeline, render_timeline
 
 
 def _run_check(path: str, as_json: bool, strict: bool) -> int:
@@ -74,10 +76,83 @@ def main(argv: list[str] | None = None) -> int:
                          help="thumbnail width in pixels (default 320; "
                               "never upscales past the scene width)")
 
+    p_timeline = sub.add_parser(
+        "timeline",
+        help="render a JSON timeline of scenes to one MP4 "
+             "(per-scene duration overrides and crossfades; "
+             "scene paths are relative to the timeline file)")
+    p_timeline.add_argument("timeline", help="timeline .json file")
+    p_timeline.add_argument("-o", "--output", required=True,
+                            help="output .mp4")
+
+    p_beats = sub.add_parser(
+        "beats",
+        help="plan beat landings for a film cut to music "
+             "(each beat rounded once from its absolute time; "
+             "optional settle hold budgeted before each landing)")
+    p_beats.add_argument("--bpm", type=float, required=True,
+                         help="music tempo in beats per minute")
+    p_beats.add_argument("--duration", type=float, required=True,
+                         help="film duration in seconds")
+    p_beats.add_argument("--fps", type=float, default=24,
+                         help="film frame rate (default 24)")
+    p_beats.add_argument("--offset", type=float, default=0.0,
+                         help="seconds from film start to beat 0 "
+                              "(default 0)")
+    p_beats.add_argument("--settle", type=float, default=0.0,
+                         help="still hold in seconds to budget before "
+                              "each landing (default 0)")
+    p_beats.add_argument("--every", type=float, default=1.0,
+                         help="land every N beats (default 1; 0.5 = "
+                              "eighth notes, 4 = one per bar)")
+    p_beats.add_argument("--json", action="store_true",
+                         help="print the plan as JSON")
+
     args = parser.parse_args(argv)
     if args.command == "check":
         return _run_check(args.scene, args.json, args.strict)
+    if args.command == "beats":
+        try:
+            landings = plan_beats(args.duration, args.bpm, args.fps,
+                                  offset=args.offset, settle=args.settle,
+                                  every=args.every)
+        except BeatError as exc:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({
+                "bpm": args.bpm, "duration": args.duration,
+                "fps": args.fps, "offset": args.offset,
+                "settle": args.settle, "every": args.every,
+                "landings": [landing.to_dict() for landing in landings],
+            }, indent=2))
+        else:
+            for landing in landings:
+                line = (f"beat {landing.beat:g} at {landing.time:.3f}s "
+                        f"-> frame {landing.frame} "
+                        f"({landing.frame_time:.3f}s, "
+                        f"error {landing.error_ms:+.1f}ms)")
+                if landing.settle_frames:
+                    line += (f"; motion ends by frame "
+                             f"{landing.motion_end_frame} "
+                             f"({landing.settle_frames}-frame settle"
+                             + ("" if landing.settle_fits
+                                else ", DOES NOT FIT") + ")")
+                print(line)
+            print(f"beats: {len(landings)} landing(s) at {args.bpm:g} "
+                  f"BPM, {args.fps:g} fps over {args.duration:g}s")
+        return 0
     try:
+        if args.command == "timeline":
+            timeline = load_timeline(args.timeline)
+            result = render_timeline(timeline, args.output)
+            fades = ", ".join(f"{e.crossfade:g}s" for e in timeline.entries[:-1])
+            print(f"wrote {result.output} "
+                  f"({result.width}x{result.height}, {result.fps} fps, "
+                  f"{result.frames} frames, {result.duration:g}s, "
+                  f"{result.scenes} scenes"
+                  + (f", crossfades {fades}" if fades else "") + ")")
+            return 0
         scene = load_scene(args.scene)
         if args.command == "inspect":
             print(json.dumps(scene.summary(), indent=2))
@@ -98,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
               f"({result.width}x{result.height}, {result.fps} fps, "
               f"{result.frames} frames, {result.duration:g}s)")
         return 0
-    except (SceneError, RenderError, StoryboardError) as exc:
+    except (SceneError, RenderError, StoryboardError, TimelineError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1
 

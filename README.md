@@ -2,16 +2,25 @@
 
 Code-driven video, built in the open one phase at a time.
 
-**Phase 1 engine (this release, 0.2.0):** a small engine core that turns
-an HTML scene file into an MP4, checks it for likely mistakes, and
-exports a storyboard contact sheet. Python standard library only, plus
-`ffmpeg` for H.264 encoding. No installs, no account, no network.
+![Studio crew making a film — rendered by reelcrew](assets/proof.gif)
+
+*Proof film rendered by this engine: the Studio Chat crew at work.*
+
+**Phase 1 engine (this release, 0.3.0):** a small engine core that turns
+an HTML scene file into an MP4, joins several scenes into one film with
+a JSON timeline (duration overrides, crossfades, and traveller handoff
+checks), plans beat landings for films cut to music, checks scenes for
+likely mistakes, and exports a storyboard contact sheet. Python
+standard library only, plus `ffmpeg` for H.264 encoding. No installs,
+no account, no network.
 
 ```sh
 python3 -m reelcrew check examples/hello.html
 python3 -m reelcrew inspect examples/hello.html
 python3 -m reelcrew storyboard examples/hello.html -o sheet.png
 python3 -m reelcrew render examples/hello.html -o hello.mp4
+python3 -m reelcrew timeline timeline.json -o film.mp4
+python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24 --settle 0.25
 ```
 
 ## Scene format
@@ -89,6 +98,98 @@ PNG is written by a small standard-library encoder.
 - Invalid options fail with a plain error and exit code `1`, before any
   file is written.
 
+## Multi-scene timelines
+
+`python3 -m reelcrew timeline timeline.json -o film.mp4` joins several
+scenes into one MP4. The timeline is a small JSON file; scene paths are
+resolved relative to the timeline file's own folder (not where you run
+the command), so a project folder can be moved as a whole.
+
+```json
+{
+  "crossfade": 0.5,
+  "scenes": [
+    {"file": "intro.html", "duration": 2},
+    {"file": "main.html"},
+    "outro.html"
+  ]
+}
+```
+
+- Each entry is a scene path string, or an object with `file` plus
+  optional `duration` and `crossfade`.
+- `duration` overrides how long the scene plays; its animation is
+  time-scaled proportionally to fit, so the whole scene still shows
+  (a 3s scene at `"duration": 6` plays at half speed). Default: the
+  scene's own duration.
+- `crossfade` is the seconds spent fading from that scene into the
+  next; the top-level value is the default for every join and a
+  per-scene value overrides it (0 = hard cut, the default). During a
+  crossfade the outgoing tail and incoming head play together and
+  blend, so the total runtime is the scene durations summed minus the
+  crossfades.
+- All scenes must be the same width and height. An optional top-level
+  `fps` sets the output frame rate (default: the first scene's fps;
+  scenes with a different fps are sampled by time).
+- A bare JSON list of entries works as shorthand for
+  `{"scenes": [...]}` with hard cuts.
+- Everything is validated before any output is written -- missing
+  files, an empty scene list, bad durations, a crossfade as long as a
+  neighbouring scene, mismatched sizes -- with a plain error naming
+  the offending scene. Python API: `load_timeline()`,
+  `parse_timeline()`, `render_timeline()`, `blend_frames()`,
+  `Timeline`, `TimelineEntry`, `TimelineResult`, `TimelineError`.
+
+### Traveller handoffs
+
+When an object (a product, a character, a shape) passes from one scene
+into the next, declare the values that describe it on both sides of the
+join, and reelcrew checks they match before rendering:
+
+```json
+{
+  "handoff_tolerance": 0.5,
+  "scenes": [
+    {"file": "intro.html", "exit": {"x": 620, "y": 180, "scale": 1}},
+    {"file": "main.html", "arrival": {"x": 620, "y": 180, "scale": 1}}
+  ]
+}
+```
+
+- `exit` is the traveller as it leaves a scene, `arrival` as it enters
+  the next; keys are your own names (`x`, `rotation`, `speed`,
+  `opacity`...) and values must be numbers.
+- A value missing on one side, or differing by more than
+  `handoff_tolerance` (default `0.000001`), fails with an error naming
+  the join and both values -- the traveller cannot visibly jump at the
+  cut. Joins where neither scene declares values are not checked.
+- Python API: `validate_handoffs()`, `Handoff`, `HandoffReport`, plus
+  `Timeline.handoffs()` / `Timeline.handoff_report()`.
+
+## Beat planning
+
+`python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24` plans
+where each musical beat lands on the film's frame grid:
+
+- Every beat's frame is rounded **once, from its absolute time**
+  (`offset + beat * 60 / bpm`). Rounding the frames-per-beat interval
+  and accumulating it drifts -- at 100 BPM and 24 fps a beat is 14.4
+  frames, so accumulating a rounded 14-frame step lands beat 10 four
+  frames early. Absolute rounding keeps every landing within half a
+  frame of the true beat, however long the film runs.
+- `--offset` is the seconds from the film's start to beat 0 (music
+  rarely starts exactly on frame 0). `--every 0.5` plans eighth notes,
+  `--every 4` one landing per bar of four.
+- `--settle 0.25` budgets a still hold before each landing: motion
+  must finish by the reported frame so the frame sits settled for that
+  long before the beat hits. Landings whose settle cannot fit (before
+  the film starts, or swallowing the previous beat) are flagged.
+- `--json` prints the plan machine-readably. Python API:
+  `plan_beats()` / `beat_plan()`, `beat_time()`, `beat_frame()`,
+  `frame_for_time()`, `settle_frames()`, and `hero_landing()` for one
+  chosen landing's budget (arrival frame, motion-end deadline, and any
+  shortfall against the earliest frame motion may end).
+
 ## Honest Phase 1 limits
 
 - Text uses a tiny built-in 5x7 bitmap font (uppercase, digits, basic
@@ -97,13 +198,18 @@ PNG is written by a small standard-library encoder.
 - Shapes are flat rects and circles. No images, audio, gradients, or CSS.
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
-- MP4 rendering requires `ffmpeg` with libx264 on PATH; `check`,
-  `inspect` and `storyboard` need only Python.
+- MP4 rendering (`render` and `timeline`) requires `ffmpeg` with
+  libx264 on PATH; `check`, `inspect`, `storyboard` and `beats` need
+  only Python. Timeline joins are crossfades or hard cuts only -- no
+  wipes, slides or other transition effects yet. Beat planning is
+  arithmetic on the tempo you give it; it does not listen to audio or
+  detect beats.
 
 ## Roadmap (in order, one step at a time)
 
-1. **Engine** — this phase: HTML scene -> MP4, then richer scenes (images,
-   audio tracks, real fonts, transitions).
+1. **Engine** — this phase: HTML scene -> MP4 and multi-scene timelines
+   with crossfades, then richer scenes (images, audio tracks, real
+   fonts, more transition types).
 2. **Agent crew** — named specialist agents that plan and build scenes
    through gated documents: a plan is written and approved before work,
    and a judge checks the result before it ships.

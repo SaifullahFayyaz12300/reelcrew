@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.3.0 — 2026-12-21
+
+- Multi-scene timelines: `python3 -m reelcrew timeline timeline.json
+  -o film.mp4` joins HTML scenes listed in a JSON timeline file into
+  one MP4. Scene paths resolve relative to the timeline file. Each
+  entry is a path string or an object with `file`, an optional
+  `duration` override (the scene's animation is time-scaled to fit),
+  and an optional `crossfade` into the next scene; a top-level
+  `crossfade` sets the default for every join and a top-level `fps`
+  the output frame rate (default: first scene's fps). A bare JSON
+  list is shorthand for `{"scenes": [...]}`. Total runtime is the
+  scene durations minus the crossfade overlaps. Everything is
+  validated before any output is written -- missing timeline/scene
+  files, invalid JSON, empty scene list, unknown keys, non-positive
+  or non-numeric durations, negative crossfades, a crossfade as long
+  as a neighbouring scene, a middle scene too short for its two
+  fades, a crossfade on the last scene, bad fps, and mismatched
+  scene sizes -- with plain errors naming the offending scene. The
+  ffmpeg encoding pipe is now shared (`encode_frames`) between
+  single-scene and timeline rendering. Python API: `load_timeline()`,
+  `parse_timeline()`, `render_timeline()`, `blend_frames()`,
+  `Timeline`, `TimelineEntry`, `TimelineResult`, `TimelineError`
+  exported from the package.
+- Tests for crossfade blending, total-duration/start/frame math,
+  duration-override time scaling, relative-path resolution, fps
+  handling, the full validation matrix (including that a failed CLI
+  run writes no output), and end-to-end MP4 rendering of two scenes
+  with a crossfade.
+- Beat and handoff helpers (`reelcrew/beats.py`): beat-to-frame math
+  that rounds once from each beat's absolute time
+  (`offset + beat * 60 / bpm`), so landings never drift the way an
+  accumulated rounded frames-per-beat step does; settle-frame
+  budgeting (frames a landing must sit still before the beat, rounded
+  up, with fit/shortfall reporting per landing and for one hero
+  landing); and traveller handoff validation comparing a join's exit
+  values against its arrival values within a tolerance, reporting
+  mismatches and one-sided values. New CLI:
+  `python3 -m reelcrew beats --bpm N --duration S [--fps 24]
+  [--offset S] [--settle S] [--every N] [--json]`. Timelines declare
+  handoffs per scene (`"exit"` / `"arrival"` number objects, top-level
+  `"handoff_tolerance"`); declared joins are validated before any
+  output is written and a mismatch fails naming the join and both
+  values. Python API: `plan_beats()` / `beat_plan()`, `beat_time()`,
+  `beat_frame()`, `frame_for_time()`, `settle_frames()`,
+  `hero_landing()`, `validate_handoffs()`, `parse_handoff()`,
+  `BeatLanding`, `HeroLanding`, `Handoff`, `HandoffIssue`,
+  `HandoffReport`, `BeatError` exported from the package, plus
+  `Timeline.handoffs()` / `Timeline.handoff_report()`.
+- Tests for absolute-time rounding (including the 100 BPM drift case),
+  half-frame rounding, offsets, subdivisions, settle budgeting and
+  hero-landing shortfalls, handoff matching/mismatch/tolerance/
+  one-sided values, timeline handoff integration, and the `beats`
+  CLI in text and JSON modes.
+
 ## 0.2.0 — 2026-12-21
 
 - Storyboard contact-sheet export:

@@ -105,18 +105,32 @@ def render_frame(scene: Scene, t: float) -> bytes:
     return bytes(frame)
 
 
-def render(scene: Scene, output: str | Path) -> RenderResult:
+def encode_frames(width: int, height: int, fps: int, frame_count: int,
+                  frame_at, output: str | Path,
+                  duration: float | None = None) -> RenderResult:
+    """Encode ``frame_count`` RGB24 frames from ``frame_at(i)`` to MP4.
+
+    Shared by single-scene rendering and multi-scene timelines so both
+    go through the exact same ffmpeg pipe.  ``duration`` only sets the
+    reported length; it defaults to ``frame_count / fps``.
+    """
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RenderError(
             "ffmpeg not found on PATH; reelcrew needs ffmpeg to encode MP4")
     out = Path(output)
+    if out.is_dir():
+        raise RenderError(f"output path is a directory: {out}")
     if out.parent and not out.parent.exists():
-        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise RenderError(
+                f"cannot create output folder {out.parent}: {exc}") from exc
     cmd = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
-        "-s", f"{scene.width}x{scene.height}", "-r", str(scene.fps),
+        "-s", f"{width}x{height}", "-r", str(fps),
         "-i", "-", "-an",
         "-c:v", "libx264", "-pix_fmt", "yuv420p",
         "-movflags", "+faststart", str(out),
@@ -125,8 +139,8 @@ def render(scene: Scene, output: str | Path) -> RenderResult:
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         assert proc.stdin is not None
-        for i in range(scene.frame_count):
-            proc.stdin.write(render_frame(scene, i / scene.fps))
+        for i in range(frame_count):
+            proc.stdin.write(frame_at(i))
         proc.stdin.close()
     except (BrokenPipeError, OSError) as exc:
         proc.kill()
@@ -138,5 +152,12 @@ def render(scene: Scene, output: str | Path) -> RenderResult:
         raise RenderError(f"ffmpeg failed: {stderr.strip() or 'unknown error'}")
     if not out.is_file() or out.stat().st_size == 0:
         raise RenderError(f"ffmpeg produced no output at {out}")
-    return RenderResult(out, scene.frame_count, scene.width, scene.height,
-                        scene.fps, scene.duration)
+    return RenderResult(out, frame_count, width, height, fps,
+                        frame_count / fps if duration is None else duration)
+
+
+def render(scene: Scene, output: str | Path) -> RenderResult:
+    return encode_frames(
+        scene.width, scene.height, scene.fps, scene.frame_count,
+        lambda i: render_frame(scene, i / scene.fps),
+        output, duration=scene.duration)
