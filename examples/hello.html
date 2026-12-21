@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>reelcrew hello</title></head>
+<body>
+<!-- Render me:  python3 -m reelcrew render examples/hello.html -o hello.mp4 -->
+<section class="scene" data-width="640" data-height="360" data-fps="24"
+         data-duration="3" data-background="#10131a">
+  <!-- sun rising behind the bar -->
+  <div data-kind="circle" data-start="0" data-end="3"
+       data-x="320" data-y="330" data-y2="150" data-r="46"
+       data-easing="ease-out" data-color="#f2c14e"></div>
+  <!-- ground bar -->
+  <div data-kind="rect" data-start="0" data-end="3"
+       data-x="40" data-y="292" data-w="560" data-h="8"
+       data-color="#2b3245"></div>
+  <!-- progress bar growing left to right (moves, fixed width block) -->
+  <div data-kind="rect" data-start="0" data-end="3"
+       data-x="40" data-x2="520" data-y="292" data-w="80" data-h="8"
+       data-color="#4ec9f2"></div>
+  <h1 data-kind="text" data-start="0.3" data-end="3" data-fade="0.4"
+      data-x="320" data-y="52" data-size="42" data-align="center"
+      data-color="#ffffff">HELLO REELCREW</h1>
+  <p data-kind="text" data-start="1.2" data-end="3" data-fade="0.4"
+     data-x="320" data-y="316" data-size="21" data-align="center"
+     data-color="#9fb2c8">HTML SCENE TO MP4</p>
+</section>
+</body>
+</html>
