@@ -2,13 +2,15 @@
 
 Code-driven video, built in the open one phase at a time.
 
-**Phase 1 (this release, 0.1.0):** a small engine core that turns an HTML
-scene file into an MP4. Python standard library only, plus `ffmpeg` for
-H.264 encoding. No installs, no account, no network.
+**Phase 1 engine (this release, 0.2.0):** a small engine core that turns
+an HTML scene file into an MP4, checks it for likely mistakes, and
+exports a storyboard contact sheet. Python standard library only, plus
+`ffmpeg` for H.264 encoding. No installs, no account, no network.
 
 ```sh
 python3 -m reelcrew check examples/hello.html
 python3 -m reelcrew inspect examples/hello.html
+python3 -m reelcrew storyboard examples/hello.html -o sheet.png
 python3 -m reelcrew render examples/hello.html -o hello.mp4
 ```
 
@@ -69,6 +71,24 @@ found (or warnings, with `--strict`), `2` = command-line usage error.
 A scene that does not parse is reported as a single `invalid-scene`
 error, so `--json` always prints the same report shape.
 
+## Storyboard contact sheet
+
+`python3 -m reelcrew storyboard scene.html -o sheet.png` samples frames
+evenly across the scene and tiles them into one PNG grid, each thumbnail
+labelled with its frame number and timestamp on a dark bar. It is the
+fast way to judge a whole scene at a glance -- pacing, blank gaps, text
+timing -- before rendering or scrubbing a video. No `ffmpeg` needed: the
+PNG is written by a small standard-library encoder.
+
+- Sampling takes the midpoint of each equal segment of the duration, so
+  the first frame is never the (often empty) opening instant and the
+  last is never the exact end, where everything has already left.
+- Options: `--frames 6` (1-120), `--columns 3` (1-12, no more than the
+  frame count), `--thumb-width 320` (48-1920; thumbnails keep the scene's
+  aspect ratio and never upscale past the scene's own width).
+- Invalid options fail with a plain error and exit code `1`, before any
+  file is written.
+
 ## Honest Phase 1 limits
 
 - Text uses a tiny built-in 5x7 bitmap font (uppercase, digits, basic
@@ -77,7 +97,8 @@ error, so `--json` always prints the same report shape.
 - Shapes are flat rects and circles. No images, audio, gradients, or CSS.
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
-- Requires `ffmpeg` with libx264 on PATH.
+- MP4 rendering requires `ffmpeg` with libx264 on PATH; `check`,
+  `inspect` and `storyboard` need only Python.
 
 ## Roadmap (in order, one step at a time)
 

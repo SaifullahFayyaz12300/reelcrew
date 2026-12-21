@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check scene.html``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard``."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import sys
 from .check import CheckReport, Issue, check_scene
 from .render import RenderError, render
 from .scene import SceneError, load_scene
+from .storyboard import StoryboardError, storyboard
 
 
 def _run_check(path: str, as_json: bool, strict: bool) -> int:
@@ -58,6 +59,21 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument("--strict", action="store_true",
                          help="treat warnings as failures (exit 1)")
 
+    p_story = sub.add_parser(
+        "storyboard",
+        help="export a storyboard contact sheet (PNG grid of evenly "
+             "spaced frames with timestamp labels; no ffmpeg needed)")
+    p_story.add_argument("scene", help="scene .html file")
+    p_story.add_argument("-o", "--output", required=True,
+                         help="output .png")
+    p_story.add_argument("--frames", type=int, default=6,
+                         help="frames to sample (default 6)")
+    p_story.add_argument("--columns", type=int, default=3,
+                         help="grid columns (default 3)")
+    p_story.add_argument("--thumb-width", type=int, default=320,
+                         help="thumbnail width in pixels (default 320; "
+                              "never upscales past the scene width)")
+
     args = parser.parse_args(argv)
     if args.command == "check":
         return _run_check(args.scene, args.json, args.strict)
@@ -66,12 +82,23 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "inspect":
             print(json.dumps(scene.summary(), indent=2))
             return 0
+        if args.command == "storyboard":
+            sheet = storyboard(scene, args.output, frames=args.frames,
+                               columns=args.columns,
+                               thumb_width=args.thumb_width)
+            times = ", ".join(f"{t:g}s" for t in sheet.times)
+            print(f"wrote {sheet.output} "
+                  f"({sheet.width}x{sheet.height} PNG, {sheet.frames} "
+                  f"frames, {sheet.columns}x{sheet.rows} grid, "
+                  f"thumbs {sheet.thumb_width}x{sheet.thumb_height}; "
+                  f"sampled at {times})")
+            return 0
         result = render(scene, args.output)
         print(f"wrote {result.output} "
               f"({result.width}x{result.height}, {result.fps} fps, "
               f"{result.frames} frames, {result.duration:g}s)")
         return 0
-    except (SceneError, RenderError) as exc:
+    except (SceneError, RenderError, StoryboardError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1
 

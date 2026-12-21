@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 — 2026-12-21
+
+- Storyboard contact-sheet export:
+  `python3 -m reelcrew storyboard scene.html -o sheet.png
+  [--frames 6] [--columns 3] [--thumb-width 320]` samples frames evenly
+  across the scene (segment midpoints, so never the opening instant or
+  the exact end), shrinks them to thumbnails (nearest-neighbour, aspect
+  kept, never upscaled), and tiles them into one PNG grid with a frame
+  number + timestamp label on a dark bar under each thumbnail. The PNG
+  writer is a small standard-library encoder (`zlib`/`struct`), so a
+  storyboard needs no ffmpeg and no image library. Invalid options fail
+  with a plain error before any file is written. Python API:
+  `storyboard()`, `sample_times()`, `StoryboardResult`,
+  `StoryboardError` exported from the package.
+- Tests for sampling times, grid math, PNG signature/dimensions/pixels,
+  label rendering, invalid options, and the CLI end to end on
+  `examples/hello.html`.
+
 ## 0.1.0 — Phase 1: engine core
 
 - HTML scene format: one `<section class="scene">` canvas with timed
