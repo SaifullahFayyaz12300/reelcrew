@@ -7,6 +7,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .audio import AudioTrack, audio_filter, audio_input_args, validate_audio
+from .captions import CaptionTrack, draw_captions, validate_captions
 from .font import GLYPH_H, GLYPH_W, TRACKING, glyph, text_width
 from .scene import Element, Scene
 
@@ -23,6 +25,8 @@ class RenderResult:
     height: int
     fps: int
     duration: float
+    audio: AudioTrack | None = None
+    captions: CaptionTrack | None = None
 
 
 def _blend(frame: bytearray, idx: int, color, alpha: float) -> None:
@@ -105,15 +109,55 @@ def render_frame(scene: Scene, t: float) -> bytes:
     return bytes(frame)
 
 
+def build_encode_command(ffmpeg: str, width: int, height: int, fps: int,
+                         output: str | Path,
+                         audio: AudioTrack | None = None,
+                         duration: float | None = None) -> list[str]:
+    """The exact ffmpeg command for an encode (pure, unit-testable).
+
+    Video frames arrive on stdin (input 0).  With ``audio`` the track
+    is input 1, fitted to ``duration`` seconds (trimmed/padded/looped
+    per :mod:`reelcrew.audio`) and encoded as AAC; without it the MP4
+    is silent (``-an``), exactly as before audio support.
+    """
+    cmd = [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "rawvideo", "-pix_fmt", "rgb24",
+        "-s", f"{width}x{height}", "-r", str(fps),
+        "-i", "-",
+    ]
+    if audio is None:
+        cmd += ["-an"]
+    else:
+        if duration is None:
+            raise RenderError("audio needs the film duration to trim/pad to")
+        cmd += audio_input_args(audio)
+        cmd += ["-map", "0:v:0", "-map", "1:a:0",
+                "-af", audio_filter(audio, duration)]
+    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p"]
+    if audio is not None:
+        cmd += ["-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000",
+                "-t", f"{duration:.6f}".rstrip("0").rstrip(".")]
+    cmd += ["-movflags", "+faststart", str(output)]
+    return cmd
+
+
 def encode_frames(width: int, height: int, fps: int, frame_count: int,
                   frame_at, output: str | Path,
-                  duration: float | None = None) -> RenderResult:
+                  duration: float | None = None,
+                  audio: AudioTrack | None = None) -> RenderResult:
     """Encode ``frame_count`` RGB24 frames from ``frame_at(i)`` to MP4.
 
     Shared by single-scene rendering and multi-scene timelines so both
     go through the exact same ffmpeg pipe.  ``duration`` only sets the
-    reported length; it defaults to ``frame_count / fps``.
+    reported length; it defaults to ``frame_count / fps``.  An
+    ``audio`` track is validated first (before any output is touched)
+    and trimmed/padded/looped to the encoded film length,
+    ``frame_count / fps``.
     """
+    film_duration = frame_count / fps
+    if audio is not None:
+        validate_audio(audio, film_duration)
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RenderError(
@@ -127,14 +171,8 @@ def encode_frames(width: int, height: int, fps: int, frame_count: int,
         except OSError as exc:
             raise RenderError(
                 f"cannot create output folder {out.parent}: {exc}") from exc
-    cmd = [
-        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "rawvideo", "-pix_fmt", "rgb24",
-        "-s", f"{width}x{height}", "-r", str(fps),
-        "-i", "-", "-an",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart", str(out),
-    ]
+    cmd = build_encode_command(ffmpeg, width, height, fps, out,
+                               audio=audio, duration=film_duration)
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
@@ -153,11 +191,35 @@ def encode_frames(width: int, height: int, fps: int, frame_count: int,
     if not out.is_file() or out.stat().st_size == 0:
         raise RenderError(f"ffmpeg produced no output at {out}")
     return RenderResult(out, frame_count, width, height, fps,
-                        frame_count / fps if duration is None else duration)
+                        film_duration if duration is None else duration,
+                        audio=audio)
 
 
-def render(scene: Scene, output: str | Path) -> RenderResult:
-    return encode_frames(
+def render(scene: Scene, output: str | Path,
+           audio: AudioTrack | None = None,
+           captions: CaptionTrack | None = None) -> RenderResult:
+    """Render one scene to MP4, optionally with audio and captions.
+
+    Both are validated against the encoded film length (and, for
+    captions, the canvas) before any output is written.  Captions
+    are burned into each frame they cover, exact to the frame.
+    """
+    film_duration = scene.frame_count / scene.fps
+    if audio is not None:
+        validate_audio(audio, film_duration)
+    if captions is not None:
+        validate_captions(captions, film_duration, width=scene.width,
+                          height=scene.height, fps=scene.fps)
+
+    def frame_at(i: int) -> bytes:
+        frame = render_frame(scene, i / scene.fps)
+        if captions is not None:
+            frame = draw_captions(frame, scene.width, scene.height,
+                                  captions, i, scene.fps)
+        return frame
+
+    result = encode_frames(
         scene.width, scene.height, scene.fps, scene.frame_count,
-        lambda i: render_frame(scene, i / scene.fps),
-        output, duration=scene.duration)
+        frame_at, output, duration=scene.duration, audio=audio)
+    result.captions = captions
+    return result

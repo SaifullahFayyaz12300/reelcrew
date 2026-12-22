@@ -6,11 +6,13 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.3.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.4.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
-checks), plans beat landings for films cut to music, checks scenes for
-likely mistakes, and exports a storyboard contact sheet. Python
+checks), muxes one audio track (music or voice) into either, burns
+SRT captions into either, plans beat
+landings for films cut to music, checks scenes for likely mistakes, and
+exports a storyboard contact sheet. Python
 standard library only, plus `ffmpeg` for H.264 encoding. No installs,
 no account, no network.
 
@@ -19,7 +21,10 @@ python3 -m reelcrew check examples/hello.html
 python3 -m reelcrew inspect examples/hello.html
 python3 -m reelcrew storyboard examples/hello.html -o sheet.png
 python3 -m reelcrew render examples/hello.html -o hello.mp4
-python3 -m reelcrew timeline timeline.json -o film.mp4
+python3 -m reelcrew render examples/hello.html -o hello.mp4 --audio music.mp3 --audio-volume 0.8 --audio-fade-out 1
+python3 -m reelcrew timeline timeline.json -o film.mp4 --audio music.mp3 --audio-loop
+python3 -m reelcrew render examples/hello.html -o hello.mp4 --captions subs.srt
+python3 -m reelcrew timeline timeline.json -o film.mp4 --captions subs.srt --caption-size 28
 python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24 --settle 0.25
 ```
 
@@ -166,6 +171,93 @@ join, and reelcrew checks they match before rendering:
 - Python API: `validate_handoffs()`, `Handoff`, `HandoffReport`, plus
   `Timeline.handoffs()` / `Timeline.handoff_report()`.
 
+## Audio tracks
+
+Both `render` and `timeline` take one audio track -- music or voice --
+muxed into the MP4 as AAC:
+
+```sh
+python3 -m reelcrew render scene.html -o film.mp4 --audio music.mp3 \
+    --audio-volume 0.8 --audio-fade-in 0.5 --audio-fade-out 1
+python3 -m reelcrew timeline timeline.json -o film.mp4 \
+    --audio music.mp3 --audio-loop
+```
+
+- The track is fitted to the film exactly: longer audio is trimmed,
+  shorter audio is padded with silence, and `--audio-loop` repeats it
+  until the film ends instead of padding. For a timeline the length
+  is the total runtime (scene durations minus crossfade overlaps).
+- `--audio-volume` is 0-2 (1 = unchanged, the default).
+  `--audio-fade-in` / `--audio-fade-out` are seconds; the fade-out is
+  anchored to the end of the film, so it lands correctly even when
+  the source file is shorter than the film.
+- A timeline JSON may declare the track instead, with the file
+  resolved relative to the timeline file like scene paths; the CLI
+  options override it:
+
+  ```json
+  {"scenes": ["intro.html", "main.html"],
+   "audio": {"file": "music.mp3", "volume": 0.8,
+             "fade_in": 0.5, "fade_out": 1, "loop": false}}
+  ```
+
+- Everything is validated before any output is written -- missing or
+  empty audio file, volume outside 0-2, negative fades, fades together
+  longer than the film, or an `--audio-*` modifier without `--audio`
+  -- with a plain error and no partial MP4. Without `--audio` the
+  output is silent, exactly as before. Python API: `AudioTrack`,
+  `validate_audio()`, `make_audio_track()`, `parse_audio()`,
+  `audio_filter()`, `audio_input_args()`, `AudioError`, plus
+  `render(scene, out, audio=track)` and
+  `render_timeline(source, out, audio=track)`.
+
+## Captions (SRT burn-in)
+
+Both `render` and `timeline` can burn captions from a standard
+SubRip (`.srt`) file into the picture -- white text, centred, on a
+translucent dark bar, so they show in every player:
+
+```sh
+python3 -m reelcrew render scene.html -o film.mp4 --captions subs.srt
+python3 -m reelcrew timeline timeline.json -o film.mp4 \
+    --captions subs.srt --caption-size 28 --caption-position bottom
+```
+
+- Timing is exact to the frame: cue times are kept as integer
+  milliseconds and a cue is visible on frame `i` exactly when
+  `start <= i / fps < end`, so a cue starting on a frame boundary
+  appears on that frame, never one early or late. For timelines the
+  cues are timed against the total runtime and drawn over
+  crossfades (captions do not fade with the scenes).
+- `--caption-size` is the text height in pixels (default:
+  automatic, about 1/18 of the frame height). `--caption-position`
+  is `bottom` (the default), `top`, or `center`;
+  `--caption-margin` sets the distance from the frame edge in
+  pixels. Long lines wrap to the canvas width; explicit line
+  breaks in the SRT are kept.
+- A timeline JSON may declare the captions instead, with the file
+  resolved relative to the timeline file like scene paths; the CLI
+  options override it:
+
+  ```json
+  {"scenes": ["intro.html", "main.html"],
+   "captions": {"file": "subs.srt", "size": 28, "position": "bottom"}}
+  ```
+
+- Everything is validated before any output is written -- missing
+  or unparseable SRT, cues out of order or overlapping, a cue
+  ending past the end of the film or falling between frames, a
+  word wider than the frame at the chosen size, bad
+  size/position/margin, or a `--caption-*` modifier without
+  `--captions` -- with a plain error naming the cue and no partial
+  MP4. Inline SRT markup (`<i>`, `{\an8}`) is stripped; the
+  built-in font has one style. Python API: `CaptionTrack`,
+  `CaptionCue`, `parse_srt()`, `load_captions()`,
+  `make_caption_track()`, `parse_captions()`,
+  `validate_captions()`, `wrap_caption_lines()`, `draw_captions()`,
+  `CaptionError`, plus `captions=` parameters on `render()` /
+  `render_timeline()`.
+
 ## Beat planning
 
 `python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24` plans
@@ -195,7 +287,10 @@ where each musical beat lands on the film's frame grid:
 - Text uses a tiny built-in 5x7 bitmap font (uppercase, digits, basic
   punctuation) so output is identical on any machine; real font support
   comes later.
-- Shapes are flat rects and circles. No images, audio, gradients, or CSS.
+- Shapes are flat rects and circles. No images, gradients, or CSS.
+  Audio is one track per film (no mixing of several tracks yet).
+  Captions are burned in (no separate subtitle stream yet) and use
+  the same bitmap font, so unsupported characters draw as `?`.
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render` and `timeline`) requires `ffmpeg` with
@@ -208,7 +303,7 @@ where each musical beat lands on the film's frame grid:
 ## Roadmap (in order, one step at a time)
 
 1. **Engine** — this phase: HTML scene -> MP4 and multi-scene timelines
-   with crossfades, then richer scenes (images, audio tracks, real
+   with crossfades and audio tracks, then richer scenes (images, real
    fonts, more transition types).
 2. **Agent crew** — named specialist agents that plan and build scenes
    through gated documents: a plan is written and approved before work,

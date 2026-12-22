@@ -6,12 +6,87 @@ import argparse
 import json
 import sys
 
+from .audio import AudioError, make_audio_track
 from .beats import BeatError, plan_beats
+from .captions import CaptionError, POSITIONS, make_caption_track
 from .check import CheckReport, Issue, check_scene
 from .render import RenderError, render
 from .scene import SceneError, load_scene
 from .storyboard import StoryboardError, storyboard
 from .timeline import TimelineError, load_timeline, render_timeline
+
+
+def _add_audio_args(parser) -> None:
+    """Audio options shared by ``render`` and ``timeline``."""
+    parser.add_argument("--audio", metavar="PATH",
+                        help="audio file (music/voice) to mux into the "
+                             "MP4; trimmed or padded with silence to "
+                             "the film duration")
+    parser.add_argument("--audio-volume", type=float, default=None,
+                        metavar="N",
+                        help="audio volume 0-2 (default 1 = unchanged)")
+    parser.add_argument("--audio-fade-in", type=float, default=None,
+                        metavar="SECONDS", help="audio fade-in seconds")
+    parser.add_argument("--audio-fade-out", type=float, default=None,
+                        metavar="SECONDS",
+                        help="audio fade-out seconds (ends at the "
+                             "film's end)")
+    parser.add_argument("--audio-loop", action="store_true",
+                        help="loop the audio until the film ends "
+                             "instead of padding with silence")
+
+
+def _add_caption_args(parser) -> None:
+    """Caption options shared by ``render`` and ``timeline``."""
+    parser.add_argument("--captions", metavar="PATH",
+                        help="SRT caption file to burn into the MP4 "
+                             "(white text on a dark bar)")
+    parser.add_argument("--caption-size", type=float, default=None,
+                        metavar="PX",
+                        help="caption text height in pixels "
+                             "(default: automatic, ~1/18 of frame "
+                             "height)")
+    parser.add_argument("--caption-position", choices=POSITIONS,
+                        default=None,
+                        help="where captions sit (default bottom)")
+    parser.add_argument("--caption-margin", type=float, default=None,
+                        metavar="PX",
+                        help="caption distance from the frame edge "
+                             "in pixels (default: automatic)")
+
+
+def _captions_from_args(args):
+    return make_caption_track(args.captions, size=args.caption_size,
+                              position=args.caption_position,
+                              margin=args.caption_margin)
+
+
+def _caption_note(track) -> str:
+    if track is None:
+        return ""
+    name = track.path.name if track.path else "captions"
+    return (f", captions {name} ({len(track.cues)} cue(s), "
+            f"{track.position})")
+
+
+def _audio_from_args(args):
+    return make_audio_track(args.audio, volume=args.audio_volume,
+                            fade_in=args.audio_fade_in,
+                            fade_out=args.audio_fade_out,
+                            loop=args.audio_loop)
+
+
+def _audio_note(track) -> str:
+    if track is None:
+        return ""
+    bits = [f"audio {track.path.name}", f"volume {track.volume:g}"]
+    if track.fade_in:
+        bits.append(f"fade-in {track.fade_in:g}s")
+    if track.fade_out:
+        bits.append(f"fade-out {track.fade_out:g}s")
+    if track.loop:
+        bits.append("looped")
+    return ", " + ", ".join(bits)
 
 
 def _run_check(path: str, as_json: bool, strict: bool) -> int:
@@ -44,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     p_render = sub.add_parser("render", help="render a scene to MP4")
     p_render.add_argument("scene", help="scene .html file")
     p_render.add_argument("-o", "--output", required=True, help="output .mp4")
+    _add_audio_args(p_render)
+    _add_caption_args(p_render)
 
     p_inspect = sub.add_parser("inspect", help="print a scene summary as JSON")
     p_inspect.add_argument("scene", help="scene .html file")
@@ -84,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
     p_timeline.add_argument("timeline", help="timeline .json file")
     p_timeline.add_argument("-o", "--output", required=True,
                             help="output .mp4")
+    _add_audio_args(p_timeline)
+    _add_caption_args(p_timeline)
 
     p_beats = sub.add_parser(
         "beats",
@@ -144,14 +223,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         if args.command == "timeline":
+            track = _audio_from_args(args)
             timeline = load_timeline(args.timeline)
-            result = render_timeline(timeline, args.output)
+            result = render_timeline(timeline, args.output, audio=track,
+                                     captions=_captions_from_args(args))
             fades = ", ".join(f"{e.crossfade:g}s" for e in timeline.entries[:-1])
             print(f"wrote {result.output} "
                   f"({result.width}x{result.height}, {result.fps} fps, "
                   f"{result.frames} frames, {result.duration:g}s, "
                   f"{result.scenes} scenes"
-                  + (f", crossfades {fades}" if fades else "") + ")")
+                  + (f", crossfades {fades}" if fades else "")
+                  + _audio_note(result.audio)
+                  + _caption_note(result.captions) + ")")
             return 0
         scene = load_scene(args.scene)
         if args.command == "inspect":
@@ -168,12 +251,16 @@ def main(argv: list[str] | None = None) -> int:
                   f"thumbs {sheet.thumb_width}x{sheet.thumb_height}; "
                   f"sampled at {times})")
             return 0
-        result = render(scene, args.output)
+        result = render(scene, args.output, audio=_audio_from_args(args),
+                        captions=_captions_from_args(args))
         print(f"wrote {result.output} "
               f"({result.width}x{result.height}, {result.fps} fps, "
-              f"{result.frames} frames, {result.duration:g}s)")
+              f"{result.frames} frames, {result.duration:g}s"
+              + _audio_note(result.audio)
+              + _caption_note(result.captions) + ")")
         return 0
-    except (SceneError, RenderError, StoryboardError, TimelineError) as exc:
+    except (SceneError, RenderError, StoryboardError, TimelineError,
+            AudioError, CaptionError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1
 

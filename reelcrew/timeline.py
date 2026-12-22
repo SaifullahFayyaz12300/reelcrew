@@ -45,6 +45,18 @@ side, or differing by more than the top-level ``handoff_tolerance``
 the traveller cannot visibly jump at the cut.  Joins where neither
 scene declares values are not checked.
 
+An optional top-level ``"captions"`` object declares SRT captions
+burned into the whole film -- ``{"file": "subs.srt", "size": 28,
+"position": "bottom"}`` -- resolved relative to the timeline file,
+timed against the total runtime, drawn over crossfades (captions do
+not fade with the scenes); the CLI ``--captions`` options override it.
+
+An optional top-level ``"audio"`` object declares one audio track
+for the whole film -- ``{"file": "music.mp3", "volume": 0.8,
+"fade_in": 0.5, "fade_out": 1, "loop": false}`` -- resolved relative
+to the timeline file like scene paths, trimmed/padded (or looped) to
+the total duration; the CLI ``--audio`` options override it.
+
 All scenes must share the same width and height.  Everything is
 validated -- files exist, durations and crossfades are sane, sizes
 match -- before any output file is written, and failures are plain
@@ -58,7 +70,10 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from .audio import AudioError, AudioTrack, parse_audio, validate_audio
 from .beats import BeatError, Handoff, HandoffReport, validate_handoffs
+from .captions import (CaptionError, CaptionTrack, draw_captions,
+                       parse_captions, validate_captions)
 from .render import encode_frames, render_frame
 from .scene import Scene, SceneError, load_scene
 
@@ -66,7 +81,8 @@ __all__ = ["Timeline", "TimelineEntry", "TimelineError", "TimelineResult",
            "blend_frames", "load_timeline", "parse_timeline",
            "render_timeline"]
 
-_TOP_KEYS = {"scenes", "crossfade", "fps", "handoff_tolerance"}
+_TOP_KEYS = {"scenes", "crossfade", "fps", "handoff_tolerance", "audio",
+             "captions"}
 _ENTRY_KEYS = {"file", "path", "duration", "crossfade", "exit", "arrival"}
 _MAX_DURATION = 600.0
 
@@ -102,6 +118,8 @@ class TimelineResult:
     fps: int
     duration: float
     scenes: int
+    audio: AudioTrack | None = None
+    captions: CaptionTrack | None = None
 
 
 @dataclass
@@ -109,6 +127,8 @@ class Timeline:
     entries: list[TimelineEntry]
     fps: int
     handoff_tolerance: float = 1e-6
+    audio: AudioTrack | None = None
+    captions: CaptionTrack | None = None
 
     @property
     def width(self) -> int:
@@ -193,6 +213,9 @@ class Timeline:
             "width": self.width, "height": self.height, "fps": self.fps,
             "duration": self.total_duration, "frames": self.frame_count,
             "handoffs": self.handoff_report().to_dict(),
+            "audio": self.audio.to_dict() if self.audio else None,
+            "captions": (self.captions.to_dict()
+                         if self.captions else None),
         }
 
 
@@ -369,8 +392,34 @@ def parse_timeline(data, base_dir: str | Path = ".") -> Timeline:
                 f"short for its crossfades in ({fade_in}s) and out "
                 f"({fade_out}s); three scenes would overlap at once")
 
+    captions = None
+    if "captions" in data:
+        try:
+            captions = parse_captions(data["captions"], base_dir=base)
+        except CaptionError as exc:
+            raise TimelineError(str(exc)) from exc
+    audio = None
+    if "audio" in data:
+        try:
+            audio = parse_audio(data["audio"], base_dir=base)
+        except AudioError as exc:
+            raise TimelineError(str(exc)) from exc
     timeline = Timeline(entries=entries, fps=fps or first.fps,
-                        handoff_tolerance=handoff_tolerance)
+                        handoff_tolerance=handoff_tolerance, audio=audio,
+                        captions=captions)
+    if captions is not None:
+        try:
+            validate_captions(captions,
+                              timeline.frame_count / timeline.fps,
+                              width=timeline.width,
+                              height=timeline.height, fps=timeline.fps)
+        except CaptionError as exc:
+            raise TimelineError(str(exc)) from exc
+    if audio is not None:
+        try:
+            validate_audio(audio, timeline.frame_count / timeline.fps)
+        except AudioError as exc:
+            raise TimelineError(str(exc)) from exc
     try:
         report = timeline.handoff_report()
     except BeatError as exc:  # pragma: no cover - states pre-validated
@@ -400,17 +449,41 @@ def load_timeline(path: str | Path) -> Timeline:
 
 
 def render_timeline(source: Timeline | str | Path,
-                    output: str | Path) -> TimelineResult:
+                    output: str | Path,
+                    audio: AudioTrack | None = None,
+                    captions: CaptionTrack | None = None) -> TimelineResult:
     """Render a timeline (object or JSON path) to one MP4.
 
     Validation happens while loading, before the output is touched.
+    ``audio`` / ``captions`` override any declared in the timeline
+    JSON; with neither, the timeline's own are used.  The audio
+    track is trimmed/padded/looped to the film's total duration
+    (scene durations minus crossfade overlaps), and captions are
+    burned in against that same total, drawn over crossfades.
     """
     timeline = source if isinstance(source, Timeline) else load_timeline(source)
+    track = audio if audio is not None else timeline.audio
+    if track is not None:
+        validate_audio(track, timeline.frame_count / timeline.fps)
+    subs = captions if captions is not None else timeline.captions
+    if subs is not None:
+        validate_captions(subs, timeline.frame_count / timeline.fps,
+                          width=timeline.width, height=timeline.height,
+                          fps=timeline.fps)
+
+    def frame_at(i: int) -> bytes:
+        frame = timeline.frame_at(i / timeline.fps)
+        if subs is not None:
+            frame = draw_captions(frame, timeline.width,
+                                  timeline.height, subs, i,
+                                  timeline.fps)
+        return frame
+
     result = encode_frames(
         timeline.width, timeline.height, timeline.fps,
-        timeline.frame_count,
-        lambda i: timeline.frame_at(i / timeline.fps),
-        output, duration=timeline.total_duration)
+        timeline.frame_count, frame_at,
+        output, duration=timeline.total_duration, audio=track)
     return TimelineResult(result.output, result.frames, result.width,
                           result.height, result.fps, result.duration,
-                          scenes=len(timeline.entries))
+                          scenes=len(timeline.entries), audio=track,
+                          captions=subs)

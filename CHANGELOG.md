@@ -1,5 +1,79 @@
 # Changelog
 
+## 0.4.0 — 2026-12-22
+
+- SRT caption burn-in for `render` and `timeline`: `--captions
+  PATH` burns SubRip cues into the picture (white centred text on a
+  translucent dark bar, wrapped to the canvas width, explicit line
+  breaks kept) so they show in every player. Timing is exact to
+  the frame -- cue times are integer milliseconds and a cue shows
+  on frame `i` exactly when `start <= i / fps < end`, computed with
+  integer arithmetic so boundary cues never land a frame early or
+  late; for timelines cues are timed against the total runtime and
+  drawn over crossfades. `--caption-size PX` (default automatic,
+  ~1/18 of frame height), `--caption-position bottom|top|center`
+  (default bottom) and `--caption-margin PX` place the text. A
+  timeline JSON may declare the captions instead
+  (`"captions": {"file": ..., "size": ..., "position": ...,
+  "margin": ...}`, file resolved relative to the timeline file);
+  CLI options override the JSON. The parser accepts a BOM, CRLF,
+  missing sequence numbers and dot milliseconds, and strips inline
+  markup (`<i>`, `{\an8}`). Everything is validated before any
+  output is written -- missing/empty/unparseable SRT, out-of-order
+  or overlapping cues, a cue ending past the film or falling
+  between frames, a word wider than the frame, bad
+  size/position/margin, unknown JSON keys, or a `--caption-*`
+  modifier without `--captions` -- with plain errors naming the
+  cue and no partial MP4. New module `reelcrew/captions.py`.
+  Python API: `CaptionTrack`, `CaptionCue`, `parse_srt()`,
+  `load_captions()`, `make_caption_track()`, `parse_captions()`,
+  `validate_captions()`, `wrap_caption_lines()`, `draw_captions()`,
+  `CaptionError` exported from the package, plus `captions=`
+  parameters on `render()` / `render_timeline()` and `captions` in
+  the timeline summary and results.
+- Tests for SRT parsing (BOM/CRLF/numberless cues, tag stripping,
+  timing errors, overlaps), frame-exact cue boundaries, the
+  validation matrix (past film end, between frames, over-wide word,
+  modifiers without `--captions`), wrapping and bar/text drawing
+  at all three positions, timeline JSON captions, CLI failures
+  writing no output, and real ffmpeg renders (single scene and
+  timeline, JSON captions plus CLI override) probed with ffprobe.
+- Audio track support for `render` and `timeline`: `--audio PATH`
+  muxes one music/voice track into the MP4 as AAC (192k, stereo,
+  48 kHz), fitted to the film exactly -- longer audio is trimmed,
+  shorter audio is padded with silence, and `--audio-loop` repeats
+  it until the film ends instead of padding. `--audio-volume` is
+  0-2 (1 = unchanged); `--audio-fade-in` / `--audio-fade-out` are
+  seconds, with the fade-out anchored to the end of the film even
+  when the source is shorter. For timelines the fitted length is the
+  total runtime (scene durations minus crossfade overlaps), and a
+  timeline JSON may declare the track instead
+  (`"audio": {"file": ..., "volume": ..., "fade_in": ...,
+  "fade_out": ..., "loop": ...}`, file resolved relative to the
+  timeline file); CLI options override the JSON track. Everything is
+  validated before any output is written -- missing/empty audio
+  file, volume outside 0-2, negative fades, fades together longer
+  than the film, unknown JSON keys, or an `--audio-*` modifier
+  without `--audio` -- with plain errors and no partial MP4. Without
+  `--audio` the output is silent (`-an`), exactly as before. New
+  module `reelcrew/audio.py`; the ffmpeg command is now built by a
+  pure `build_encode_command()`. Python API: `AudioTrack`,
+  `validate_audio()`, `make_audio_track()`, `parse_audio()`,
+  `audio_filter()`, `audio_input_args()`, `AudioError`,
+  `build_encode_command()`, `render()`, `RenderResult`,
+  `RenderError` exported from the package, plus `audio=` parameters
+  on `render()` / `render_timeline()` and `audio` in the timeline
+  summary and results.
+- Tests for the validation matrix (missing/empty file, volume range,
+  fades vs film length, modifiers without `--audio`, JSON parsing),
+  the filter/input/command builders (trim/pad/volume/fade chain,
+  loop as an input option, AAC mapping, silent default), timeline
+  JSON audio resolution and errors, CLI failure writing no output,
+  and real ffmpeg renders with a generated tone: short tone padded
+  to the film, looped tone still sounding in the last segment, long
+  tone trimmed, and a two-scene timeline with JSON audio plus a CLI
+  override -- each probed for h264 + AAC streams and duration.
+
 ## 0.3.0 — 2026-12-21
 
 - Multi-scene timelines: `python3 -m reelcrew timeline timeline.json
