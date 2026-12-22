@@ -6,20 +6,23 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.4.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.5.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
 SRT captions into either, plans beat
-landings for films cut to music, checks scenes for likely mistakes, and
-exports a storyboard contact sheet. Python
-standard library only, plus `ffmpeg` for H.264 encoding. No installs,
-no account, no network.
+landings for films cut to music, checks scenes for likely mistakes,
+exports a storyboard contact sheet, and exports an animated GIF
+preview of a scene. Python
+standard library only, plus `ffmpeg` for H.264 and GIF encoding. No
+installs, no account, no network.
 
 ```sh
 python3 -m reelcrew check examples/hello.html
 python3 -m reelcrew inspect examples/hello.html
 python3 -m reelcrew storyboard examples/hello.html -o sheet.png
+python3 -m reelcrew gif examples/hello.html -o hello.gif
+python3 -m reelcrew gif examples/hello.html -o hello.gif --width 480 --fps 12 --colors 128
 python3 -m reelcrew render examples/hello.html -o hello.mp4
 python3 -m reelcrew render examples/hello.html -o hello.mp4 --audio music.mp3 --audio-volume 0.8 --audio-fade-out 1
 python3 -m reelcrew timeline timeline.json -o film.mp4 --audio music.mp3 --audio-loop
@@ -102,6 +105,40 @@ PNG is written by a small standard-library encoder.
   aspect ratio and never upscale past the scene's own width).
 - Invalid options fail with a plain error and exit code `1`, before any
   file is written.
+
+## Animated GIF export
+
+`python3 -m reelcrew gif scene.html -o preview.gif` exports one scene
+as an animated GIF -- the preview that plays inline in READMEs,
+issues and chat with no player and no click. Frames come from the
+same rasterizer as the MP4 render, and the palette is built from the
+actual frames (ffmpeg `palettegen`/`paletteuse` in one pass), so flat
+scene colours stay exact instead of being forced into a generic web
+palette.
+
+```sh
+python3 -m reelcrew gif scene.html -o preview.gif
+python3 -m reelcrew gif scene.html -o preview.gif --width 480 --fps 12 --colors 128 --loop 0
+python3 -m reelcrew gif scene.html -o clip.gif --start 1.5 --duration 2 --dither none
+```
+
+- Defaults are preview-sized, because GIFs grow fast: `--fps` is a
+  cap (default 15, never above the scene's own fps -- no invented
+  frames) and `--width` defaults to the scene width capped at 640px,
+  aspect ratio kept. An explicit width (16-1920) may upscale.
+- `--loop N` is the GIF loop count: `0` (the default) loops forever.
+  `--colors N` caps the palette at 2-256 colours (fewer colours make
+  a smaller file); `--dither` is `sierra2_4a` (the default), `bayer`,
+  `floyd_steinberg`, or `none` (best for flat colours).
+- `--start SECONDS` / `--duration SECONDS` trim a window out of the
+  scene; the window must fit inside the scene.
+- Everything is validated before any output is written -- bad fps,
+  width, loop, colours, dither, or a trim window running past the
+  scene end, or a GIF over 3600 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into place
+  only on success, so a failed export never clobbers a previous GIF.
+  Python API: `export_gif()`, `gif_plan()`, `build_gif_command()`,
+  `GifPlan`, `GifResult`, `GifError`.
 
 ## Multi-scene timelines
 
@@ -294,8 +331,8 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render` and `timeline`) requires `ffmpeg` with
-  libx264 on PATH; `check`, `inspect`, `storyboard` and `beats` need
-  only Python. Timeline joins are crossfades or hard cuts only -- no
+  libx264 on PATH, and `gif` requires `ffmpeg`; `check`, `inspect`,
+  `storyboard` and `beats` need only Python. Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is
   arithmetic on the tempo you give it; it does not listen to audio or
   detect beats.

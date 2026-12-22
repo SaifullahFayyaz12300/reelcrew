@@ -12,6 +12,8 @@ from .beats import (BeatError, BeatLanding, Handoff, HandoffIssue,
                     beat_time, frame_for_time, hero_landing, parse_handoff,
                     plan_beats, settle_frames, validate_handoffs)
 from .check import CheckReport, Issue, check_scene
+from .gif import (GifError, GifPlan, GifResult, build_gif_command,
+                  export_gif, gif_plan)
 from .render import (RenderError, RenderResult, build_encode_command,
                      render)
 from .scene import Element, Scene, SceneError, load_scene, parse_scene
@@ -21,7 +23,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -31,6 +33,8 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "RenderError", "RenderResult", "build_encode_command", "render",
            "Element", "Scene", "SceneError", "load_scene", "parse_scene",
            "CheckReport", "Issue", "check_scene",
+           "GifError", "GifPlan", "GifResult", "build_gif_command",
+           "export_gif", "gif_plan",
            "StoryboardError", "StoryboardResult", "sample_times",
            "storyboard",
            "Timeline", "TimelineEntry", "TimelineError", "TimelineResult",

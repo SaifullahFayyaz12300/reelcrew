@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.0 — 2026-12-22
+
+- Animated GIF export: `python3 -m reelcrew gif scene.html -o
+  preview.gif` exports one scene as the inline-playing preview for
+  READMEs, issues and chat. Frames come from the same rasterizer as
+  the MP4 render, sampled by time, and ffmpeg builds an optimal
+  palette from the actual frames (`palettegen` weighted towards
+  inter-frame change, `paletteuse` to apply it) in a single pass, so
+  flat scene colours stay exact. Defaults are preview-sized because
+  GIFs grow fast: `--fps` is a cap (default 15, never above the
+  scene's own fps, at most 50 -- GIF delays are hundredths of a
+  second), `--width` defaults to the scene width capped at 640px
+  with the aspect ratio kept (explicit 16-1920, may upscale,
+  lanczos scaling). `--loop N` sets the loop count (0 = forever,
+  the default), `--colors N` caps the palette (2-256), `--dither`
+  picks `sierra2_4a` (default), `bayer`, `floyd_steinberg` or
+  `none`, and `--start`/`--duration` trim a window out of the
+  scene. Everything is validated before any output is written --
+  bad fps/width/loop/colours/dither, a trim window past the scene
+  end, or more than 3600 frames -- with plain errors; the encode
+  writes a temporary file moved into place only on success, so a
+  failure leaves no partial GIF and never clobbers a previous one.
+  New module `reelcrew/gif.py`. Python API: `export_gif()`,
+  `gif_plan()`, `build_gif_command()`, `GifPlan`, `GifResult`,
+  `GifError` exported from the package.
+- Tests for plan defaults and caps (fps/width ceilings, no invented
+  frames, aspect-preserving scaling and upscaling, trim windows),
+  the validation matrix and frame-count guard, invalid exports
+  writing nothing and preserving an existing file, the exact
+  ffmpeg command shape, and real GIF exports checked by header
+  bytes (GIF89a, logical-screen size, NETSCAPE loop count) and
+  ffprobe frame counts, including through the CLI.
+
 ## 0.4.0 — 2026-12-22
 
 - SRT caption burn-in for `render` and `timeline`: `--captions

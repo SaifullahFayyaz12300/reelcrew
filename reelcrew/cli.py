@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|timeline|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|gif|timeline|beats``."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from .audio import AudioError, make_audio_track
 from .beats import BeatError, plan_beats
 from .captions import CaptionError, POSITIONS, make_caption_track
 from .check import CheckReport, Issue, check_scene
+from .gif import DITHERS, GifError, export_gif
 from .render import RenderError, render
 from .scene import SceneError, load_scene
 from .storyboard import StoryboardError, storyboard
@@ -153,6 +154,35 @@ def main(argv: list[str] | None = None) -> int:
                          help="thumbnail width in pixels (default 320; "
                               "never upscales past the scene width)")
 
+    p_gif = sub.add_parser(
+        "gif",
+        help="export a scene as an animated GIF preview "
+             "(fps capped at 15 and width at 640 by default, "
+             "optimal palette from the actual frames)")
+    p_gif.add_argument("scene", help="scene .html file")
+    p_gif.add_argument("-o", "--output", required=True,
+                       help="output .gif")
+    p_gif.add_argument("--fps", type=float, default=None, metavar="N",
+                       help="frame-rate cap (default 15; never above "
+                            "the scene's own fps)")
+    p_gif.add_argument("--width", type=int, default=None, metavar="PX",
+                       help="output width in pixels, aspect ratio "
+                            "kept (default: scene width, capped at 640)")
+    p_gif.add_argument("--loop", type=int, default=0, metavar="N",
+                       help="loop count (default 0 = loop forever)")
+    p_gif.add_argument("--colors", type=int, default=256, metavar="N",
+                       help="palette size cap, 2-256 (default 256; "
+                            "fewer colours make a smaller file)")
+    p_gif.add_argument("--dither", choices=DITHERS, default="sierra2_4a",
+                       help="palette dither (default sierra2_4a; "
+                            "'none' suits flat colours)")
+    p_gif.add_argument("--start", type=float, default=0.0,
+                       metavar="SECONDS",
+                       help="trim: start this far into the scene")
+    p_gif.add_argument("--duration", type=float, default=None,
+                       metavar="SECONDS",
+                       help="trim: export only this many seconds")
+
     p_timeline = sub.add_parser(
         "timeline",
         help="render a JSON timeline of scenes to one MP4 "
@@ -251,6 +281,18 @@ def main(argv: list[str] | None = None) -> int:
                   f"thumbs {sheet.thumb_width}x{sheet.thumb_height}; "
                   f"sampled at {times})")
             return 0
+        if args.command == "gif":
+            gif = export_gif(scene, args.output, fps=args.fps,
+                             width=args.width, loop=args.loop,
+                             colors=args.colors, dither=args.dither,
+                             start=args.start, duration=args.duration)
+            loop_note = ("loops forever" if gif.loop == 0
+                         else f"loops {gif.loop} time(s)")
+            print(f"wrote {gif.output} "
+                  f"({gif.width}x{gif.height} GIF, {gif.fps:g} fps, "
+                  f"{gif.frames} frames, {gif.duration:g}s, "
+                  f"{loop_note}, {gif.size_bytes / 1024:.1f} KiB)")
+            return 0
         result = render(scene, args.output, audio=_audio_from_args(args),
                         captions=_captions_from_args(args))
         print(f"wrote {result.output} "
@@ -260,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
               + _caption_note(result.captions) + ")")
         return 0
     except (SceneError, RenderError, StoryboardError, TimelineError,
-            AudioError, CaptionError) as exc:
+            AudioError, CaptionError, GifError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1
 
