@@ -12,8 +12,8 @@ a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
 SRT captions into either, plans beat
 landings for films cut to music, checks scenes for likely mistakes,
-exports a storyboard contact sheet, and exports an animated GIF
-preview of a scene. Python
+exports a storyboard contact sheet, exports a single-frame still
+(poster/thumbnail), and exports an animated GIF preview of a scene. Python
 standard library only, plus `ffmpeg` for H.264 and GIF encoding. No
 installs, no account, no network.
 
@@ -21,6 +21,8 @@ installs, no account, no network.
 python3 -m reelcrew check examples/hello.html
 python3 -m reelcrew inspect examples/hello.html
 python3 -m reelcrew storyboard examples/hello.html -o sheet.png
+python3 -m reelcrew frame examples/hello.html -o poster.png
+python3 -m reelcrew frame examples/hello.html -o poster.png --fraction 0.5 --width 1280
 python3 -m reelcrew gif examples/hello.html -o hello.gif
 python3 -m reelcrew gif examples/hello.html -o hello.gif --width 480 --fps 12 --colors 128
 python3 -m reelcrew render examples/hello.html -o hello.mp4
@@ -105,6 +107,45 @@ PNG is written by a small standard-library encoder.
   aspect ratio and never upscale past the scene's own width).
 - Invalid options fail with a plain error and exit code `1`, before any
   file is written.
+
+## Single-frame still (poster / thumbnail)
+
+`python3 -m reelcrew frame scene.html -o poster.png` exports one
+chosen frame as a PNG -- the poster, thumbnail or social preview a
+published film needs. It comes from the same rasterizer as the MP4
+render, so the still is a frame the film really contains, never a
+re-render at an instant between frames. No `ffmpeg` needed.
+
+```sh
+python3 -m reelcrew frame scene.html -o poster.png
+python3 -m reelcrew frame scene.html -o poster.png --at 1.5
+python3 -m reelcrew frame scene.html -o poster.png --frame 36 --width 1280
+python3 -m reelcrew frame scene.html -o poster.png --fraction 0.5 --captions subs.srt
+```
+
+- Pick the frame one way (at most one selector): `--frame N` is frame
+  `N` itself (`0` is the first); `--at SECONDS` is the frame
+  containing that instant, snapped to the frame grid; `--fraction F`
+  (`0 <= F < 1`) is the frame at that fraction of the duration, so
+  `0.5` is halfway without arithmetic. With no selector the middle
+  frame is used -- the opening instant is often blank and the exact
+  end has already left, so `--at` at the duration and `--fraction 1`
+  are errors, not blank posters.
+- `--width PX` (16-3840) rescales keeping the aspect ratio; the
+  default is the scene's own width. Shrinking area-averages, so thin
+  lines fade instead of vanishing; enlarging is nearest-neighbour, so
+  flat colours and the bitmap font stay crisp.
+- `--captions subs.srt` (with the usual `--caption-size`,
+  `--caption-position`, `--caption-margin`) burns the cue for that
+  frame in exactly as the MP4 does, drawn at scene size before any
+  scaling -- a poster that matches the film, captions included.
+- Everything is validated before any output is written -- a frame
+  past the end, an instant outside the scene, two selectors, a bad
+  width, or captions timed past the film -- with a plain error and no
+  partial file; the PNG lands via a temporary file moved into place,
+  so a failed export never clobbers a previous still. Python API:
+  `export_still()`, `still_plan()`, `still_png()`, `scale_frame()`,
+  `StillPlan`, `StillResult`, `StillError`.
 
 ## Animated GIF export
 
@@ -332,7 +373,7 @@ where each musical beat lands on the film's frame grid:
   above are read; other markup is ignored.
 - MP4 rendering (`render` and `timeline`) requires `ffmpeg` with
   libx264 on PATH, and `gif` requires `ffmpeg`; `check`, `inspect`,
-  `storyboard` and `beats` need only Python. Timeline joins are crossfades or hard cuts only -- no
+  `storyboard`, `frame` and `beats` need only Python. Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is
   arithmetic on the tempo you give it; it does not listen to audio or
   detect beats.

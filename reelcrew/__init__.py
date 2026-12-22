@@ -17,6 +17,8 @@ from .gif import (GifError, GifPlan, GifResult, build_gif_command,
 from .render import (RenderError, RenderResult, build_encode_command,
                      render)
 from .scene import Element, Scene, SceneError, load_scene, parse_scene
+from .still import (StillError, StillPlan, StillResult, export_still,
+                    scale_frame, still_plan, still_png)
 from .storyboard import (StoryboardError, StoryboardResult, sample_times,
                          storyboard)
 from .timeline import (Timeline, TimelineEntry, TimelineError,
@@ -37,6 +39,8 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "export_gif", "gif_plan",
            "StoryboardError", "StoryboardResult", "sample_times",
            "storyboard",
+           "StillError", "StillPlan", "StillResult", "export_still",
+           "scale_frame", "still_plan", "still_png",
            "Timeline", "TimelineEntry", "TimelineError", "TimelineResult",
            "blend_frames", "load_timeline", "parse_timeline",
            "render_timeline",

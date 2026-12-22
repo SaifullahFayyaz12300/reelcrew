@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|gif|timeline|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|frame|gif|timeline|beats``."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from .check import CheckReport, Issue, check_scene
 from .gif import DITHERS, GifError, export_gif
 from .render import RenderError, render
 from .scene import SceneError, load_scene
+from .still import StillError, export_still
 from .storyboard import StoryboardError, storyboard
 from .timeline import TimelineError, load_timeline, render_timeline
 
@@ -40,7 +41,7 @@ def _add_audio_args(parser) -> None:
 def _add_caption_args(parser) -> None:
     """Caption options shared by ``render`` and ``timeline``."""
     parser.add_argument("--captions", metavar="PATH",
-                        help="SRT caption file to burn into the MP4 "
+                        help="SRT caption file to burn into the picture "
                              "(white text on a dark bar)")
     parser.add_argument("--caption-size", type=float, default=None,
                         metavar="PX",
@@ -153,6 +154,28 @@ def main(argv: list[str] | None = None) -> int:
     p_story.add_argument("--thumb-width", type=int, default=320,
                          help="thumbnail width in pixels (default 320; "
                               "never upscales past the scene width)")
+
+    p_frame = sub.add_parser(
+        "frame",
+        help="export one frame as a PNG still (poster/thumbnail; "
+             "middle frame by default, or pick --at/--frame/"
+             "--fraction; optional caption burn-in; no ffmpeg needed)")
+    p_frame.add_argument("scene", help="scene .html file")
+    p_frame.add_argument("-o", "--output", required=True,
+                         help="output .png")
+    pick = p_frame.add_mutually_exclusive_group()
+    pick.add_argument("--at", type=float, default=None, metavar="SECONDS",
+                      help="export the frame containing this instant "
+                           "(0 <= seconds < duration)")
+    pick.add_argument("--frame", type=int, default=None, metavar="N",
+                      help="export frame N (0 = first frame)")
+    pick.add_argument("--fraction", type=float, default=None, metavar="F",
+                      help="export the frame at this fraction of the "
+                           "duration (0 <= F < 1; 0.5 = halfway)")
+    p_frame.add_argument("--width", type=int, default=None, metavar="PX",
+                         help="output width in pixels, aspect ratio "
+                              "kept (default: the scene width)")
+    _add_caption_args(p_frame)
 
     p_gif = sub.add_parser(
         "gif",
@@ -281,6 +304,18 @@ def main(argv: list[str] | None = None) -> int:
                   f"thumbs {sheet.thumb_width}x{sheet.thumb_height}; "
                   f"sampled at {times})")
             return 0
+        if args.command == "frame":
+            still = export_still(scene, args.output, at=args.at,
+                                 frame=args.frame,
+                                 fraction=args.fraction,
+                                 width=args.width,
+                                 captions=_captions_from_args(args))
+            print(f"wrote {still.output} "
+                  f"({still.width}x{still.height} PNG, frame "
+                  f"{still.frame_index} at {still.time:g}s, "
+                  f"{still.size_bytes / 1024:.1f} KiB"
+                  + _caption_note(still.captions) + ")")
+            return 0
         if args.command == "gif":
             gif = export_gif(scene, args.output, fps=args.fps,
                              width=args.width, loop=args.loop,
@@ -302,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
               + _caption_note(result.captions) + ")")
         return 0
     except (SceneError, RenderError, StoryboardError, TimelineError,
-            AudioError, CaptionError, GifError) as exc:
+            AudioError, CaptionError, GifError, StillError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1
 

@@ -33,6 +33,37 @@
   bytes (GIF89a, logical-screen size, NETSCAPE loop count) and
   ffprobe frame counts, including through the CLI.
 
+- Single-frame still export: `python3 -m reelcrew frame scene.html
+  -o poster.png` exports one chosen frame as a PNG poster/thumbnail
+  from the same rasterizer as the MP4 render, so the still is a frame
+  the film really contains. The frame is picked one way at most:
+  `--frame N` (0 = first), `--at SECONDS` (the containing frame,
+  snapped to the frame grid), or `--fraction F` (0 <= F < 1 of the
+  duration); with no selector the middle frame is used, and the exact
+  end -- which has no frame -- is an error rather than a blank
+  poster. `--width PX` (16-3840) rescales keeping the aspect ratio
+  (area-averaged shrinking so thin lines fade instead of vanishing,
+  nearest-neighbour enlarging so flat colours stay crisp, with a
+  pixel-count guard for tall scenes). `--captions PATH` plus the
+  usual caption options burns that frame's cue in exactly as the MP4
+  does, drawn at scene size before scaling. Everything is validated
+  before any output is written, and the PNG lands via a temporary
+  file moved into place, so a failure leaves no partial file and
+  never clobbers a previous still. No ffmpeg needed (the PNG encoder
+  is shared with the storyboard). New module `reelcrew/still.py`.
+  Python API: `export_still()`, `still_plan()`, `still_png()`,
+  `scale_frame()`, `StillPlan`, `StillResult`, `StillError` exported
+  from the package.
+- Tests for the three selectors and their boundaries (containing-
+  frame snapping, exact-end rejection, mutual exclusion, middle-
+  frame default), width/aspect and pixel guards, area-average and
+  nearest-neighbour scaling pixel-exactly (including a thin line
+  surviving a shrink at quarter strength), still pixels matching the
+  chosen frame, caption burn-in and past-the-end rejection, atomic
+  export preserving a previous still on failure, and the CLI
+  including mutually exclusive selectors and caption modifiers
+  without `--captions`.
+
 ## 0.4.0 — 2026-12-22
 
 - SRT caption burn-in for `render` and `timeline`: `--captions
