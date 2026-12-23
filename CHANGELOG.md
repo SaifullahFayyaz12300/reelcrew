@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.8.0 — 2026-12-23
+
+- Animated PNG (APNG) export: `python3 -m reelcrew apng scene.html
+  -o preview.apng` exports one scene as the lossless inline preview
+  -- plays in browsers and chat like a GIF, but every frame is a
+  true-colour PNG (no 256-colour palette, no lossy artefacts), and
+  viewers that do not animate it still show the first frame as an
+  ordinary PNG. Frames come from the same rasterizer as the MP4
+  render, encoded with ffmpeg's `apng` encoder. Because lossless
+  PNG frames grow fast, the defaults are GIF-sized: `--fps` is a cap
+  (default 15, never above the scene's own fps, at most 60),
+  `--width` defaults to the scene width capped at 640px with the
+  aspect ratio kept (explicit 16-1920, may upscale, lanczos
+  scaling). `--compression N` is the zlib effort per frame, 0-9
+  (default 6; higher is smaller and slower, always lossless).
+  `--loop N` keeps the GIF/WebP meaning -- 0 loops forever (the
+  default), N loops N more times after the first play -- written
+  as N + 1 in APNG's acTL play-count field, so the largest loop is
+  65534. `--start`/`--duration` trim a window out of the scene, and
+  `--captions` plus the usual caption options burns each frame's
+  cue in exactly as the MP4 does (captions past the scene end are
+  an error). Everything is validated before any output is written
+  -- bad fps/width/loop/compression, a trim window past the scene
+  end, or more than 3600 frames -- with plain errors; the encode
+  writes a temporary file moved into place only on success, so a
+  failure leaves no partial APNG and never clobbers a previous one.
+  New module `reelcrew/apng.py`. Python API: `export_apng()`,
+  `apng_plan()`, `build_apng_command()`, `ApngPlan`, `ApngResult`,
+  `ApngError` exported from the package.
+- Tests for plan defaults and caps (fps/width ceilings, no invented
+  frames, aspect-preserving scaling and upscaling, trim windows,
+  loop-to-play-count mapping including the 65534 ceiling), the
+  validation matrix and frame-count guard, caption validation
+  against the scene, invalid exports writing nothing and preserving
+  an existing file, the exact ffmpeg command shape (including
+  `-plays` for forever and finite loops), and real APNG exports
+  checked by walking the PNG chunks (IHDR size, acTL frame/play
+  counts, one fcTL per frame) and ffprobe codec/frame counts,
+  compression levels, caption burn-in changing the picture, and the
+  CLI including finite loop with captions and invalid options.
+
 ## 0.7.0 — 2026-12-23
 
 - Animated WebP export: `python3 -m reelcrew webp scene.html -o

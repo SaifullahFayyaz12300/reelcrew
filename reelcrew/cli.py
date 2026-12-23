@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|gif|webp|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|gif|webp|apng|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 
+from .apng import ApngError, export_apng
 from .audio import AudioError, make_audio_track
 from .batch import BatchError, load_batch, render_batch
 from .beats import BeatError, plan_beats
@@ -317,6 +318,37 @@ def main(argv: list[str] | None = None) -> int:
                         help="trim: export only this many seconds")
     _add_caption_args(p_webp)
 
+    p_apng = sub.add_parser(
+        "apng",
+        help="export a scene as an animated PNG (APNG) preview "
+             "(lossless true colour, plays like a GIF and falls "
+             "back to a still PNG; fps capped at 15 and width at "
+             "640 by default, optional caption burn-in)")
+    p_apng.add_argument("scene", help="scene .html file")
+    p_apng.add_argument("-o", "--output", required=True,
+                        help="output .apng")
+    p_apng.add_argument("--fps", type=float, default=None, metavar="N",
+                        help="frame-rate cap (default 15; never above "
+                             "the scene's own fps)")
+    p_apng.add_argument("--width", type=int, default=None, metavar="PX",
+                        help="output width in pixels, aspect ratio "
+                             "kept (default: scene width, capped at 640)")
+    p_apng.add_argument("--loop", type=int, default=0, metavar="N",
+                        help="loop count (default 0 = loop forever; "
+                             "N loops N more times after the first play)")
+    p_apng.add_argument("--compression", type=int, default=6,
+                        metavar="N",
+                        help="zlib compression effort 0-9 (default 6; "
+                             "higher is smaller and slower, always "
+                             "lossless)")
+    p_apng.add_argument("--start", type=float, default=0.0,
+                        metavar="SECONDS",
+                        help="trim: start this far into the scene")
+    p_apng.add_argument("--duration", type=float, default=None,
+                        metavar="SECONDS",
+                        help="trim: export only this many seconds")
+    _add_caption_args(p_apng)
+
     p_timeline = sub.add_parser(
         "timeline",
         help="render a JSON timeline of scenes to one MP4 "
@@ -493,6 +525,22 @@ def main(argv: list[str] | None = None) -> int:
                   f"{webp.size_bytes / 1024:.1f} KiB"
                   + _caption_note(webp.captions) + ")")
             return 0
+        if args.command == "apng":
+            apng = export_apng(scene, args.output, fps=args.fps,
+                               width=args.width, loop=args.loop,
+                               compression=args.compression,
+                               start=args.start, duration=args.duration,
+                               captions=_captions_from_args(args))
+            loop_note = ("loops forever" if apng.loop == 0
+                         else f"loops {apng.loop} time(s)")
+            print(f"wrote {apng.output} "
+                  f"({apng.width}x{apng.height} APNG, {apng.fps:g} fps, "
+                  f"{apng.frames} frames, {apng.duration:g}s, "
+                  f"{loop_note}, lossless, "
+                  f"compression {apng.compression}, "
+                  f"{apng.size_bytes / 1024:.1f} KiB"
+                  + _caption_note(apng.captions) + ")")
+            return 0
         result = render(scene, args.output, audio=_audio_from_args(args),
                         captions=_captions_from_args(args))
         print(f"wrote {result.output} "
@@ -502,7 +550,7 @@ def main(argv: list[str] | None = None) -> int:
               + _caption_note(result.captions) + ")")
         return 0
     except (SceneError, RenderError, StoryboardError, TimelineError,
-            AudioError, CaptionError, GifError, StillError, WebpError,
+            AudioError, CaptionError, GifError, StillError, WebpError, ApngError,
             SheetError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1

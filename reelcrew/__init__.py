@@ -1,5 +1,7 @@
 """reelcrew: code-driven video, built in the open one phase at a time."""
 
+from .apng import (ApngError, ApngPlan, ApngResult,
+                   build_apng_command, export_apng, apng_plan)
 from .audio import (AudioError, AudioTrack, audio_filter,
                     audio_input_args, make_audio_track, parse_audio,
                     validate_audio)
@@ -31,7 +33,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -60,4 +62,6 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "plan_beats", "settle_frames", "validate_handoffs",
            "WebpError", "WebpPlan", "WebpResult", "webp_plan",
            "build_webp_command", "export_webp", "WEBP_PRESETS",
+           "ApngError", "ApngPlan", "ApngResult", "apng_plan",
+           "build_apng_command", "export_apng",
            "__version__"]
