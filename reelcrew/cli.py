@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|frame|gif|timeline|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|frame|gif|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import json
 import sys
 
 from .audio import AudioError, make_audio_track
+from .batch import BatchError, load_batch, render_batch
 from .beats import BeatError, plan_beats
 from .captions import CaptionError, POSITIONS, make_caption_track
 from .check import CheckReport, Issue, check_scene
@@ -110,6 +111,41 @@ def _run_check(path: str, as_json: bool, strict: bool) -> int:
         else:
             print(f"check: ok, no issues in {path}")
     return report.exit_code(strict=strict)
+
+
+def _run_batch(manifest: str, dry_run: bool, as_json: bool) -> int:
+    try:
+        result = render_batch(load_batch(manifest), dry_run=dry_run)
+    except BatchError as exc:
+        if as_json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "dry_run": dry_run,
+                              "manifest": manifest,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if as_json:
+        print(json.dumps(result.to_dict(), indent=2))
+        return 0
+    for job in result.jobs:
+        size_note = (f", {job.size_bytes / 1024:.1f} KiB"
+                     if job.size_bytes is not None else "")
+        print(f"{job.label}: {job.scene} -> {job.output} "
+              f"({job.width}x{job.height}, {job.fps} fps, "
+              f"{job.frames} frames, {job.duration:g}s"
+              + _audio_note(job.audio) + _caption_note(job.captions)
+              + size_note + ")")
+    if dry_run:
+        print(f"batch: dry run, {len(result.jobs)} job(s) validated, "
+              f"{result.total_frames} frames, "
+              f"{result.total_duration:g}s of film; nothing written")
+    else:
+        print(f"batch: wrote {len(result.jobs)} job(s), "
+              f"{result.total_frames} frames, "
+              f"{result.total_duration:g}s of film, "
+              f"{(result.total_size_bytes or 0) / 1024:.1f} KiB total")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -217,6 +253,21 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_timeline)
     _add_caption_args(p_timeline)
 
+    p_batch = sub.add_parser(
+        "batch",
+        help="render many scenes to many MP4s from one JSON manifest "
+             "({\"jobs\": [{\"scene\": ..., \"output\": ...}, ...]} with "
+             "optional defaults and per-job fps/width/duration/audio/"
+             "captions; paths are relative to the manifest file; "
+             "every job is validated before any rendering, and "
+             "outputs land only when every job succeeds)")
+    p_batch.add_argument("manifest", help="batch manifest .json file")
+    p_batch.add_argument("--dry-run", action="store_true",
+                         help="validate every job and print the plan; "
+                              "write nothing (no ffmpeg needed)")
+    p_batch.add_argument("--json", action="store_true",
+                         help="print the summary (or the error) as JSON")
+
     p_beats = sub.add_parser(
         "beats",
         help="plan beat landings for a film cut to music "
@@ -241,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
                          help="print the plan as JSON")
 
     args = parser.parse_args(argv)
+    if args.command == "batch":
+        return _run_batch(args.manifest, args.dry_run, args.json)
     if args.command == "check":
         return _run_check(args.scene, args.json, args.strict)
     if args.command == "beats":

@@ -13,7 +13,8 @@ checks), muxes one audio track (music or voice) into either, burns
 SRT captions into either, plans beat
 landings for films cut to music, checks scenes for likely mistakes,
 exports a storyboard contact sheet, exports a single-frame still
-(poster/thumbnail), and exports an animated GIF preview of a scene. Python
+(poster/thumbnail), exports an animated GIF preview of a scene, and
+renders many scenes to many MP4s in one validated batch. Python
 standard library only, plus `ffmpeg` for H.264 and GIF encoding. No
 installs, no account, no network.
 
@@ -31,6 +32,8 @@ python3 -m reelcrew timeline timeline.json -o film.mp4 --audio music.mp3 --audio
 python3 -m reelcrew render examples/hello.html -o hello.mp4 --captions subs.srt
 python3 -m reelcrew timeline timeline.json -o film.mp4 --captions subs.srt --caption-size 28
 python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24 --settle 0.25
+python3 -m reelcrew batch batch.json --dry-run
+python3 -m reelcrew batch batch.json --json
 ```
 
 ## Scene format
@@ -249,6 +252,67 @@ join, and reelcrew checks they match before rendering:
 - Python API: `validate_handoffs()`, `Handoff`, `HandoffReport`, plus
   `Timeline.handoffs()` / `Timeline.handoff_report()`.
 
+## Batch rendering
+
+`python3 -m reelcrew batch batch.json` renders many scenes to many
+MP4s from one JSON manifest -- a whole set of films in one run,
+instead of one command per film. Paths resolve relative to the
+manifest file's own folder (like timeline paths), so a project
+folder can be moved as a whole.
+
+```json
+{
+  "defaults": {"fps": 24, "width": 640},
+  "jobs": [
+    {"name": "intro", "scene": "intro.html", "output": "out/intro.mp4"},
+    {"scene": "main.html", "output": "out/main.mp4", "duration": 4,
+     "audio": {"file": "music.mp3", "volume": 0.8, "fade_out": 1},
+     "captions": {"file": "subs.srt", "position": "bottom"}}
+  ]
+}
+```
+
+- Each job needs `scene` and `output` (which must end in `.mp4`);
+  `name` is an optional unique label for reports. A bare JSON list
+  of jobs works as shorthand for `{"jobs": [...]}`. At most 256
+  jobs per manifest.
+- Per-job options: `fps` (whole number 1-60; the scene is sampled
+  by time at the new rate), `width` (even, 16-3840; aspect ratio
+  kept, height rounded to even, area-averaged shrinking and
+  nearest-neighbour enlarging like the still export), and
+  `duration` (seconds; the scene's animation is time-scaled to
+  fit, as in a timeline). Defaults are the scene's own fps, width
+  and duration.
+- `audio` and `captions` take the same options as `render` /
+  `timeline`, as a path string or an object, fitted to that job's
+  film length (captions are burned in at the output size).
+- `defaults` may set `fps` / `width` / `duration` / `audio` /
+  `captions` for every job; a job's own value wins. `audio` and
+  `captions` objects merge key by key (a default volume plus a
+  per-job file works), and `"audio": null` / `"captions": null`
+  turns a default track off for one job.
+- **Every job is validated before any rendering starts** -- missing
+  or unparseable scenes, missing audio/caption files, bad options,
+  captions timed past the film, audio fades longer than the film,
+  duplicate outputs or names, an output that would overwrite any
+  input file or the manifest itself, unknown keys -- and all
+  problems found are reported together, each naming its job, so
+  one fix-and-rerun cycle can clear the whole list. Exit code `1`
+  means nothing was written.
+- Rendering is all-or-nothing: each film is encoded to a temporary
+  file beside its output, and all of them are moved into place
+  only after every job succeeds, so a failed batch leaves every
+  previous output untouched and no temporary files behind.
+- `--dry-run` validates every job and prints the plan (scene,
+  output, size, fps, frames, duration per job) while writing
+  nothing -- no outputs, no folders, and no ffmpeg needed.
+  `--json` prints the summary machine-readably (per-job status
+  `planned` or `written`, sizes, and totals), and with `--json` an
+  error is printed as JSON too (`{"ok": false, ...}`), still with
+  exit code `1`. Python API: `load_batch()`, `parse_batch()`,
+  `render_batch(source, dry_run=False)`, `Batch`, `BatchJob`,
+  `BatchResult`, `BatchJobResult`, `BatchError`.
+
 ## Audio tracks
 
 Both `render` and `timeline` take one audio track -- music or voice --
@@ -371,9 +435,11 @@ where each musical beat lands on the film's frame grid:
   the same bitmap font, so unsupported characters draw as `?`.
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
-- MP4 rendering (`render` and `timeline`) requires `ffmpeg` with
-  libx264 on PATH, and `gif` requires `ffmpeg`; `check`, `inspect`,
-  `storyboard`, `frame` and `beats` need only Python. Timeline joins are crossfades or hard cuts only -- no
+- MP4 rendering (`render`, `timeline` and `batch`) requires
+  `ffmpeg` with libx264 on PATH, and `gif` requires `ffmpeg`;
+  `check`, `inspect`, `storyboard`, `frame`, `beats` and
+  `batch --dry-run` need only Python. Batch jobs render one after
+  another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is
   arithmetic on the tempo you give it; it does not listen to audio or
   detect beats.

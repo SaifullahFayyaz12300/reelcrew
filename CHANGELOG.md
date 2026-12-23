@@ -64,6 +64,50 @@
   including mutually exclusive selectors and caption modifiers
   without `--captions`.
 
+- Batch rendering: `python3 -m reelcrew batch batch.json` renders
+  many scenes to many MP4s from one JSON manifest
+  (`{"defaults": {...}, "jobs": [{"scene": ..., "output": ...},
+  ...]}`; a bare list of jobs is shorthand; paths resolve relative
+  to the manifest file; at most 256 jobs). Each job takes optional
+  `name` (unique label), `fps` (1-60, scene sampled by time at the
+  new rate), `width` (even, 16-3840, aspect kept with the height
+  rounded to even, area-average/nearest-neighbour scaling as in
+  the still export), `duration` (scene time-scaled to fit, as in a
+  timeline), and `audio` / `captions` in the same string-or-object
+  forms as render/timeline, fitted to that job's film length with
+  captions burned in at the output size. `defaults` sets any of
+  those options for every job; a job's value wins, audio/caption
+  objects merge key by key, and `"audio": null` /
+  `"captions": null` turns a default track off for one job. Every
+  job is validated before any rendering starts -- missing or
+  unparseable scenes, missing audio/caption files, bad options,
+  captions past the film end, fades longer than the film,
+  non-`.mp4` outputs, duplicate outputs or names, an output that
+  would overwrite any input or the manifest, unknown keys -- and
+  all problems are reported together, each naming its job.
+  Rendering is all-or-nothing: films encode to temporary files
+  beside their outputs and move into place only after every job
+  succeeds, so a failure leaves every previous output untouched,
+  no temporary files, and no folders it created. `--dry-run`
+  validates and prints the plan writing nothing (no ffmpeg
+  needed); `--json` prints the per-job summary and totals, and
+  errors as JSON too, with exit code 1. New module
+  `reelcrew/batch.py`. Python API: `load_batch()`, `parse_batch()`,
+  `render_batch()`, `Batch`, `BatchJob`, `BatchResult`,
+  `BatchJobResult`, `BatchError` exported from the package.
+- Tests for defaults/overrides and fps/width/duration math,
+  manifest-relative paths, audio/caption string/object/merge/null
+  forms, the validation matrix (manifest shape, job options,
+  output rules including duplicates by different spelling and
+  overwriting inputs or the manifest, audio/caption errors), all
+  job errors reported together, dry runs writing nothing (not even
+  folders), validation and render failures leaving every previous
+  output untouched with no temp files or created folders left,
+  missing-ffmpeg and deleted-input preflight, a real two-job batch
+  (fps/width/duration overrides plus audio and captions) probed
+  with ffprobe for size, frame count and the AAC stream, and the
+  CLI in text/JSON/dry-run/error modes with exit codes.
+
 ## 0.4.0 — 2026-12-22
 
 - SRT caption burn-in for `render` and `timeline`: `--captions
