@@ -19,6 +19,8 @@ from .gif import (GifError, GifPlan, GifResult, build_gif_command,
 from .render import (RenderError, RenderResult, build_encode_command,
                      render)
 from .scene import Element, Scene, SceneError, load_scene, parse_scene
+from .sheet import (SheetError, SheetPlan, SheetResult, export_sheet,
+                    parse_sheet_times, sheet_plan, sheet_png)
 from .still import (StillError, StillPlan, StillResult, export_still,
                     scale_frame, still_plan, still_png)
 from .storyboard import (StoryboardError, StoryboardResult, sample_times,
@@ -27,7 +29,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -48,6 +50,8 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "render_timeline",
            "Batch", "BatchError", "BatchJob", "BatchJobResult",
            "BatchResult", "load_batch", "parse_batch", "render_batch",
+           "SheetError", "SheetPlan", "SheetResult", "export_sheet",
+           "parse_sheet_times", "sheet_plan", "sheet_png",
            "BeatError", "BeatLanding", "Handoff", "HandoffIssue",
            "HandoffReport", "HeroLanding", "beat_frame", "beat_plan",
            "beat_time", "frame_for_time", "hero_landing", "parse_handoff",

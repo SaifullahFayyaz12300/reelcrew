@@ -6,13 +6,14 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.5.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.6.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
 SRT captions into either, plans beat
 landings for films cut to music, checks scenes for likely mistakes,
-exports a storyboard contact sheet, exports a single-frame still
+exports a storyboard contact sheet and a frame-exact contact
+sheet of chosen moments, exports a single-frame still
 (poster/thumbnail), exports an animated GIF preview of a scene, and
 renders many scenes to many MP4s in one validated batch. Python
 standard library only, plus `ffmpeg` for H.264 and GIF encoding. No
@@ -22,6 +23,8 @@ installs, no account, no network.
 python3 -m reelcrew check examples/hello.html
 python3 -m reelcrew inspect examples/hello.html
 python3 -m reelcrew storyboard examples/hello.html -o sheet.png
+python3 -m reelcrew sheet examples/hello.html -o sheet.png --count 9 --cols 3
+python3 -m reelcrew sheet examples/hello.html -o sheet.png --at 0.5,1.5,2.5 --width 240
 python3 -m reelcrew frame examples/hello.html -o poster.png
 python3 -m reelcrew frame examples/hello.html -o poster.png --fraction 0.5 --width 1280
 python3 -m reelcrew gif examples/hello.html -o hello.gif
@@ -110,6 +113,47 @@ PNG is written by a small standard-library encoder.
   aspect ratio and never upscale past the scene's own width).
 - Invalid options fail with a plain error and exit code `1`, before any
   file is written.
+
+## Contact sheet of chosen moments
+
+`python3 -m reelcrew sheet scene.html -o sheet.png` is the reviewer's
+contact sheet: a PNG grid of exact frames -- every tile is a frame the
+film really contains, snapped to the frame grid like the still export,
+never an in-between picture -- for checking specific beats, cuts or
+caption cues side by side. No `ffmpeg` needed.
+
+```sh
+python3 -m reelcrew sheet scene.html -o sheet.png
+python3 -m reelcrew sheet scene.html -o sheet.png --count 12 --cols 4 --width 240
+python3 -m reelcrew sheet scene.html -o sheet.png --at 0.5,1.5,2.5 --captions subs.srt
+python3 -m reelcrew sheet scene.html -o sheet.png --at 0,2.9 --no-labels --gap 0
+```
+
+- Pick the tiles one way: `--count N` (default 9, 1-120, no more than
+  the scene's frame count) samples evenly -- segment midpoints snapped
+  to distinct frames -- or `--at SECONDS,...` names explicit instants,
+  each snapped to its containing frame; instants landing on the same
+  frame, or at/past the exact end (which has no frame), are errors.
+  Tiles keep the order given.
+- `--cols N` (1-12, no more than the tile count) sets the grid;
+  the default is near-square. `--width PX` (48-1920) is the tile width,
+  aspect ratio kept (default 320, or the scene width when smaller; an
+  explicit width may upscale). Shrinking area-averages like the still
+  export, so thin lines fade instead of vanishing; enlarging is
+  nearest-neighbour, so flat colours stay crisp.
+- Each tile is labelled `F<frame> <time>S` on a dark bar;
+  `--no-labels` gives a clean grid. `--gap PX` (0-64, default 8) sets
+  the margin/gutter and `--background COLOUR` the sheet colour behind
+  the tiles (default `#181a20`).
+- `--captions subs.srt` (with the usual `--caption-size`,
+  `--caption-position`, `--caption-margin`) burns each frame's cue
+  into its tile exactly as the MP4 does, so caption timing can be
+  reviewed on one sheet.
+- Everything is validated before any output is written, and the PNG
+  lands via a temporary file moved into place, so a failed export
+  never clobbers a previous sheet. Python API: `export_sheet()`,
+  `sheet_plan()`, `sheet_png()`, `parse_sheet_times()`, `SheetPlan`,
+  `SheetResult`, `SheetError`.
 
 ## Single-frame still (poster / thumbnail)
 
@@ -437,7 +481,7 @@ where each musical beat lands on the film's frame grid:
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
   `ffmpeg` with libx264 on PATH, and `gif` requires `ffmpeg`;
-  `check`, `inspect`, `storyboard`, `frame`, `beats` and
+  `check`, `inspect`, `storyboard`, `sheet`, `frame`, `beats` and
   `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is

@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|frame|gif|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|gif|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from .check import CheckReport, Issue, check_scene
 from .gif import DITHERS, GifError, export_gif
 from .render import RenderError, render
 from .scene import SceneError, load_scene
+from .sheet import SheetError, export_sheet, parse_sheet_times
 from .still import StillError, export_still
 from .storyboard import StoryboardError, storyboard
 from .timeline import TimelineError, load_timeline, render_timeline
@@ -191,6 +192,44 @@ def main(argv: list[str] | None = None) -> int:
                          help="thumbnail width in pixels (default 320; "
                               "never upscales past the scene width)")
 
+
+    p_sheet = sub.add_parser(
+        "sheet",
+        help="export a contact sheet (PNG grid of exact frames: "
+             "--count evenly spaced tiles or explicit --at times, "
+             "frame/time labels, optional caption burn-in; "
+             "no ffmpeg needed)")
+    p_sheet.add_argument("scene", help="scene .html file")
+    p_sheet.add_argument("-o", "--output", required=True,
+                         help="output .png")
+    pick_sheet = p_sheet.add_mutually_exclusive_group()
+    pick_sheet.add_argument("--count", type=int, default=None,
+                            metavar="N",
+                            help="tiles to sample evenly across the "
+                                 "scene (default 9; each tile is a "
+                                 "different real frame)")
+    pick_sheet.add_argument("--at", default=None, metavar="SECONDS,...",
+                            help="explicit tile instants, comma-"
+                                 "separated (e.g. --at 0.5,1.5,2.5); "
+                                 "each snaps to its containing frame")
+    p_sheet.add_argument("--cols", type=int, default=None, metavar="N",
+                         help="grid columns (default: near-square)")
+    p_sheet.add_argument("--width", type=int, default=None, metavar="PX",
+                         help="tile width in pixels, aspect ratio "
+                              "kept (default 320 or the scene width; "
+                              "may upscale)")
+    p_sheet.add_argument("--gap", type=int, default=8, metavar="PX",
+                         help="gap around and between tiles "
+                              "(default 8)")
+    p_sheet.add_argument("--background", default="#181a20",
+                         metavar="COLOUR",
+                         help="sheet background colour (default "
+                              "#181a20)")
+    p_sheet.add_argument("--no-labels", action="store_true",
+                         help="omit the frame/time label bar under "
+                              "each tile")
+    _add_caption_args(p_sheet)
+
     p_frame = sub.add_parser(
         "frame",
         help="export one frame as a PNG still (poster/thumbnail; "
@@ -357,6 +396,24 @@ def main(argv: list[str] | None = None) -> int:
                   f"thumbs {sheet.thumb_width}x{sheet.thumb_height}; "
                   f"sampled at {times})")
             return 0
+        if args.command == "sheet":
+            sheet = export_sheet(
+                scene, args.output, count=args.count,
+                times=(parse_sheet_times(args.at)
+                       if args.at is not None else None),
+                columns=args.cols, width=args.width, gap=args.gap,
+                labels=not args.no_labels,
+                background=args.background,
+                captions=_captions_from_args(args))
+            times = ", ".join(f"{t:g}s" for t in sheet.times)
+            print(f"wrote {sheet.output} "
+                  f"({sheet.width}x{sheet.height} PNG, {sheet.count} "
+                  f"tiles, {sheet.columns}x{sheet.rows} grid, "
+                  f"tiles {sheet.tile_width}x{sheet.tile_height}, "
+                  f"{sheet.size_bytes / 1024:.1f} KiB; "
+                  f"frames {list(sheet.frame_indices)} at {times}"
+                  + _caption_note(sheet.captions) + ")")
+            return 0
         if args.command == "frame":
             still = export_still(scene, args.output, at=args.at,
                                  frame=args.frame,
@@ -390,7 +447,8 @@ def main(argv: list[str] | None = None) -> int:
               + _caption_note(result.captions) + ")")
         return 0
     except (SceneError, RenderError, StoryboardError, TimelineError,
-            AudioError, CaptionError, GifError, StillError) as exc:
+            AudioError, CaptionError, GifError, StillError,
+            SheetError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1
 

@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.6.0 — 2026-12-23
+
+- Contact-sheet export: `python3 -m reelcrew sheet scene.html -o
+  sheet.png` tiles exact frames into one PNG grid for reviewing
+  chosen moments side by side. Every tile is a frame the film really
+  contains, snapped to the frame grid like the still export. Tiles
+  are picked one way: `--count N` (default 9, 1-120, no more than
+  the scene's frame count) samples segment midpoints snapped to
+  distinct frames, or `--at SECONDS,...` names explicit instants
+  (each snapped to its containing frame, order kept; instants on
+  the same frame or at/past the exact end are errors). `--cols N`
+  (1-12) sets the grid, near-square by default; `--width PX`
+  (48-1920) is the tile width with the aspect ratio kept (default
+  320 or the scene width; explicit widths may upscale), shrinking
+  area-averaged and enlarging nearest-neighbour via the still
+  export's scaler. Tiles are labelled `F<frame> <time>S` on a dark
+  bar (`--no-labels` for a clean grid), `--gap PX` (0-64, default
+  8) and `--background COLOUR` (default `#181a20`) style the sheet,
+  and `--captions` plus the usual caption options burns each
+  frame's cue into its tile exactly as the MP4 does. Everything is
+  validated before any output is written (with a sheet-size guard),
+  and the PNG lands via a temporary file moved into place, so a
+  failure leaves no partial sheet and never clobbers a previous
+  one. No ffmpeg needed. New module `reelcrew/sheet.py`. Python
+  API: `export_sheet()`, `sheet_plan()`, `sheet_png()`,
+  `parse_sheet_times()`, `SheetPlan`, `SheetResult`, `SheetError`
+  exported from the package.
+- Tests for even/explicit tile selection and frame snapping
+  (including same-frame and exact-end rejection), near-square and
+  explicit grids, tile scaling/upscaling, labels on/off, gap and
+  background colours, partial last rows, caption burn-in per tile
+  and past-the-end rejection, the validation matrix and size
+  guard, atomic export preserving a previous sheet, and the CLI
+  including mutually exclusive `--count`/`--at`.
+
 ## 0.5.0 — 2026-12-22
 
 - Animated GIF export: `python3 -m reelcrew gif scene.html -o
