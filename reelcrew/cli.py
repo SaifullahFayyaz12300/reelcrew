@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|gif|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|gif|webp|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from .scene import SceneError, load_scene
 from .sheet import SheetError, export_sheet, parse_sheet_times
 from .still import StillError, export_still
 from .storyboard import StoryboardError, storyboard
+from .webp import PRESETS, WebpError, export_webp
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -281,6 +282,41 @@ def main(argv: list[str] | None = None) -> int:
                        metavar="SECONDS",
                        help="trim: export only this many seconds")
 
+
+    p_webp = sub.add_parser(
+        "webp",
+        help="export a scene as an animated WebP preview "
+             "(true colour, much smaller than GIF; fps capped at 24 "
+             "and width at 960 by default, optional caption burn-in)")
+    p_webp.add_argument("scene", help="scene .html file")
+    p_webp.add_argument("-o", "--output", required=True,
+                        help="output .webp")
+    p_webp.add_argument("--fps", type=float, default=None, metavar="N",
+                        help="frame-rate cap (default 24; never above "
+                             "the scene's own fps)")
+    p_webp.add_argument("--width", type=int, default=None, metavar="PX",
+                        help="output width in pixels, aspect ratio "
+                             "kept (default: scene width, capped at 960)")
+    p_webp.add_argument("--loop", type=int, default=0, metavar="N",
+                        help="loop count (default 0 = loop forever)")
+    p_webp.add_argument("--quality", type=int, default=80, metavar="N",
+                        help="quality 0-100 (default 80; higher is "
+                             "sharper and larger)")
+    p_webp.add_argument("--lossless", action="store_true",
+                        help="lossless encoding: every pixel exact "
+                             "(quality then sets compression effort)")
+    p_webp.add_argument("--preset", choices=PRESETS, default="drawing",
+                        help="libwebp content preset (default drawing; "
+                             "'photo' suits photographic material, "
+                             "'text' small sharp lettering)")
+    p_webp.add_argument("--start", type=float, default=0.0,
+                        metavar="SECONDS",
+                        help="trim: start this far into the scene")
+    p_webp.add_argument("--duration", type=float, default=None,
+                        metavar="SECONDS",
+                        help="trim: export only this many seconds")
+    _add_caption_args(p_webp)
+
     p_timeline = sub.add_parser(
         "timeline",
         help="render a JSON timeline of scenes to one MP4 "
@@ -438,6 +474,25 @@ def main(argv: list[str] | None = None) -> int:
                   f"{gif.frames} frames, {gif.duration:g}s, "
                   f"{loop_note}, {gif.size_bytes / 1024:.1f} KiB)")
             return 0
+        if args.command == "webp":
+            webp = export_webp(scene, args.output, fps=args.fps,
+                               width=args.width, loop=args.loop,
+                               quality=args.quality,
+                               lossless=args.lossless,
+                               preset=args.preset, start=args.start,
+                               duration=args.duration,
+                               captions=_captions_from_args(args))
+            loop_note = ("loops forever" if webp.loop == 0
+                         else f"loops {webp.loop} time(s)")
+            quality_note = ("lossless" if webp.lossless
+                            else f"quality {webp.quality}")
+            print(f"wrote {webp.output} "
+                  f"({webp.width}x{webp.height} WebP, {webp.fps:g} fps, "
+                  f"{webp.frames} frames, {webp.duration:g}s, "
+                  f"{loop_note}, {quality_note}, {webp.preset} preset, "
+                  f"{webp.size_bytes / 1024:.1f} KiB"
+                  + _caption_note(webp.captions) + ")")
+            return 0
         result = render(scene, args.output, audio=_audio_from_args(args),
                         captions=_captions_from_args(args))
         print(f"wrote {result.output} "
@@ -447,7 +502,7 @@ def main(argv: list[str] | None = None) -> int:
               + _caption_note(result.captions) + ")")
         return 0
     except (SceneError, RenderError, StoryboardError, TimelineError,
-            AudioError, CaptionError, GifError, StillError,
+            AudioError, CaptionError, GifError, StillError, WebpError,
             SheetError) as exc:
         print(f"reelcrew: error: {exc}", file=sys.stderr)
         return 1

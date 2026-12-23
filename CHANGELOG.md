@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.7.0 — 2026-12-23
+
+- Animated WebP export: `python3 -m reelcrew webp scene.html -o
+  preview.webp` exports one scene as the modern inline preview --
+  plays in browsers, READMEs and chat like a GIF, but true colour
+  instead of a 256-colour palette and typically much smaller.
+  Frames come from the same rasterizer as the MP4 render, encoded
+  with ffmpeg `libwebp_anim`. Defaults are preview-sized but less
+  stingy than GIF: `--fps` is a cap (default 24, never above the
+  scene's own fps, at most 60), `--width` defaults to the scene
+  width capped at 960px with the aspect ratio kept (explicit
+  16-1920, may upscale, lanczos scaling). `--quality N` is 0-100
+  (default 80); `--lossless` keeps every pixel exact (quality then
+  sets compression effort only, and the preset is deliberately not
+  passed because libwebp presets reset the lossless flag and would
+  silently make the export lossy); `--preset` picks libwebp content
+  tuning (`drawing` default, `photo`, `picture`, `icon`, `text`,
+  `default`, `none`). `--loop N` sets the loop count (0 = forever,
+  the default), `--start`/`--duration` trim a window out of the
+  scene, and `--captions` plus the usual caption options burns each
+  frame's cue in exactly as the MP4 does (captions past the scene
+  end are an error). Everything is validated before any output is
+  written -- bad fps/width/loop/quality/preset, a trim window past
+  the scene end, or more than 3600 frames -- with plain errors; the
+  encode writes a temporary file moved into place only on success,
+  so a failure leaves no partial WebP and never clobbers a previous
+  one. New module `reelcrew/webp.py`. Python API: `export_webp()`,
+  `webp_plan()`, `build_webp_command()`, `WebpPlan`, `WebpResult`,
+  `WebpError`, `WEBP_PRESETS` exported from the package.
+- Tests for plan defaults and caps (fps/width ceilings, no invented
+  frames, aspect-preserving scaling and upscaling, trim windows,
+  quality/lossless/preset carried), the validation matrix and
+  frame-count guard, caption validation against the scene, invalid
+  exports writing nothing and preserving an existing file, the
+  exact ffmpeg command shape (including lossless omitting the
+  preset), and real WebP exports checked by RIFF/WEBP header bytes
+  (VP8X canvas size, ANIM loop count, ANMF frame chunks, VP8L
+  lossless bitstream) and ffprobe frame counts, caption burn-in
+  changing the picture, and the CLI including lossless with
+  captions and invalid options.
+
 ## 0.6.0 — 2026-12-23
 
 - Contact-sheet export: `python3 -m reelcrew sheet scene.html -o

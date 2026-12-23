@@ -25,11 +25,13 @@ from .still import (StillError, StillPlan, StillResult, export_still,
                     scale_frame, still_plan, still_png)
 from .storyboard import (StoryboardError, StoryboardResult, sample_times,
                          storyboard)
+from .webp import (PRESETS as WEBP_PRESETS, WebpError, WebpPlan, WebpResult,
+                   build_webp_command, export_webp, webp_plan)
 from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -56,4 +58,6 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "HandoffReport", "HeroLanding", "beat_frame", "beat_plan",
            "beat_time", "frame_for_time", "hero_landing", "parse_handoff",
            "plan_beats", "settle_frames", "validate_handoffs",
+           "WebpError", "WebpPlan", "WebpResult", "webp_plan",
+           "build_webp_command", "export_webp", "WEBP_PRESETS",
            "__version__"]

@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.6.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.7.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -14,9 +14,10 @@ SRT captions into either, plans beat
 landings for films cut to music, checks scenes for likely mistakes,
 exports a storyboard contact sheet and a frame-exact contact
 sheet of chosen moments, exports a single-frame still
-(poster/thumbnail), exports an animated GIF preview of a scene, and
+(poster/thumbnail), exports animated GIF and WebP previews of a
+scene, and
 renders many scenes to many MP4s in one validated batch. Python
-standard library only, plus `ffmpeg` for H.264 and GIF encoding. No
+standard library only, plus `ffmpeg` for H.264, GIF and WebP encoding. No
 installs, no account, no network.
 
 ```sh
@@ -29,6 +30,8 @@ python3 -m reelcrew frame examples/hello.html -o poster.png
 python3 -m reelcrew frame examples/hello.html -o poster.png --fraction 0.5 --width 1280
 python3 -m reelcrew gif examples/hello.html -o hello.gif
 python3 -m reelcrew gif examples/hello.html -o hello.gif --width 480 --fps 12 --colors 128
+python3 -m reelcrew webp examples/hello.html -o hello.webp
+python3 -m reelcrew webp examples/hello.html -o hello.webp --lossless --captions subs.srt
 python3 -m reelcrew render examples/hello.html -o hello.mp4
 python3 -m reelcrew render examples/hello.html -o hello.mp4 --audio music.mp3 --audio-volume 0.8 --audio-fade-out 1
 python3 -m reelcrew timeline timeline.json -o film.mp4 --audio music.mp3 --audio-loop
@@ -227,6 +230,48 @@ python3 -m reelcrew gif scene.html -o clip.gif --start 1.5 --duration 2 --dither
   only on success, so a failed export never clobbers a previous GIF.
   Python API: `export_gif()`, `gif_plan()`, `build_gif_command()`,
   `GifPlan`, `GifResult`, `GifError`.
+
+## Animated WebP export
+
+`python3 -m reelcrew webp scene.html -o preview.webp` exports one
+scene as an animated WebP -- the modern inline preview: it plays in
+browsers, READMEs and chat like a GIF, but with true colour instead
+of a 256-colour palette and typically a much smaller file. Frames
+come from the same rasterizer as the MP4 render, encoded with
+ffmpeg's `libwebp_anim`.
+
+```sh
+python3 -m reelcrew webp scene.html -o preview.webp
+python3 -m reelcrew webp scene.html -o preview.webp --width 480 --fps 12 --quality 90
+python3 -m reelcrew webp scene.html -o clip.webp --lossless --start 1.5 --duration 2
+python3 -m reelcrew webp scene.html -o clip.webp --captions subs.srt
+```
+
+- Defaults are preview-sized but less stingy than GIF, because WebP
+  compresses far better: `--fps` is a cap (default 24, never above
+  the scene's own fps -- no invented frames) and `--width` defaults
+  to the scene width capped at 960px, aspect ratio kept. An explicit
+  width (16-1920) may upscale.
+- `--quality N` is 0-100 (default 80; higher is sharper and larger).
+  `--lossless` keeps every pixel exact -- quality then sets
+  compression effort only, and the preset is not passed, because
+  libwebp presets reset the lossless flag and would silently make
+  the export lossy. `--preset` picks libwebp's content tuning:
+  `drawing` (default, flat shapes and text), `photo`, `picture`,
+  `icon`, `text`, `default` or `none`.
+- `--loop N` is the animation loop count: `0` (the default) loops
+  forever. `--start SECONDS` / `--duration SECONDS` trim a window
+  out of the scene; the window must fit inside the scene.
+- `--captions subs.srt` (plus the usual caption options) burns each
+  frame's cue into the animation exactly as the MP4 does; captions
+  timed past the scene end are an error.
+- Everything is validated before any output is written -- bad fps,
+  width, loop, quality, preset, or a trim window running past the
+  scene end, or a WebP over 3600 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into place
+  only on success, so a failed export never clobbers a previous
+  WebP. Python API: `export_webp()`, `webp_plan()`,
+  `build_webp_command()`, `WebpPlan`, `WebpResult`, `WebpError`.
 
 ## Multi-scene timelines
 
@@ -480,7 +525,8 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif` requires `ffmpeg`;
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp` require `ffmpeg`
+  (WebP also needs its libwebp encoder);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `beats` and
   `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
