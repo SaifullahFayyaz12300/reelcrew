@@ -6,16 +6,20 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.8.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.11.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
-SRT captions into either, plans beat
+SRT captions into either and exports a scene's own timed text as
+SRT/WebVTT subtitles, lists the scene's colour palette with
+WCAG contrast against the background (text/JSON/CSS variables),
+plans beat
 landings for films cut to music, checks scenes for likely mistakes,
 exports a storyboard contact sheet and a frame-exact contact
 sheet of chosen moments, exports a single-frame still
-(poster/thumbnail), exports animated GIF, WebP and APNG previews of a
-scene, and
+(poster/thumbnail), exports a numbered PNG frame sequence (zip or
+folder, with a manifest), exports animated GIF, WebP and APNG previews
+of a scene, and
 renders many scenes to many MP4s in one validated batch. Python
 standard library only, plus `ffmpeg` for H.264, GIF, WebP and APNG
 encoding. No
@@ -35,11 +39,18 @@ python3 -m reelcrew webp examples/hello.html -o hello.webp
 python3 -m reelcrew webp examples/hello.html -o hello.webp --lossless --captions subs.srt
 python3 -m reelcrew apng examples/hello.html -o hello.apng
 python3 -m reelcrew apng examples/hello.html -o hello.apng --width 480 --fps 12 --compression 9
+python3 -m reelcrew frames examples/hello.html -o frames.zip
+python3 -m reelcrew frames examples/hello.html -o frames --fps 12 --width 480 --json
 python3 -m reelcrew render examples/hello.html -o hello.mp4
 python3 -m reelcrew render examples/hello.html -o hello.mp4 --audio music.mp3 --audio-volume 0.8 --audio-fade-out 1
 python3 -m reelcrew timeline timeline.json -o film.mp4 --audio music.mp3 --audio-loop
 python3 -m reelcrew render examples/hello.html -o hello.mp4 --captions subs.srt
 python3 -m reelcrew timeline timeline.json -o film.mp4 --captions subs.srt --caption-size 28
+python3 -m reelcrew captions examples/hello.html -o hello.srt
+python3 -m reelcrew captions examples/hello.html -o hello.vtt
+python3 -m reelcrew captions examples/hello.html --format vtt
+python3 -m reelcrew palette examples/hello.html
+python3 -m reelcrew palette examples/hello.html --format css -o palette.css
 python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24 --settle 0.25
 python3 -m reelcrew batch batch.json --dry-run
 python3 -m reelcrew batch batch.json --json
@@ -318,6 +329,52 @@ python3 -m reelcrew apng scene.html -o clip.apng --captions subs.srt
   APNG. Python API: `export_apng()`, `apng_plan()`,
   `build_apng_command()`, `ApngPlan`, `ApngResult`, `ApngError`.
 
+## Frame-sequence export
+
+`python3 -m reelcrew frames scene.html -o frames.zip` exports one
+scene as a numbered PNG sequence -- `frame_000001.png`,
+`frame_000002.png`, ... -- for handing a shot to another editor,
+feeding a frame-by-frame tool, or inspecting exactly what the film
+contains. An output ending in `.zip` is one archive; any other
+output is a folder the frames are written into. Either way a
+`manifest.json` travels with the frames, recording the size, frame
+rate, trim window and each frame's scene time, so the sequence
+stays self-describing after it leaves reelcrew. PNG is lossless,
+so every frame is a frame the film really contains.
+
+```sh
+python3 -m reelcrew frames scene.html -o frames.zip
+python3 -m reelcrew frames scene.html -o frames --fps 12 --width 480
+python3 -m reelcrew frames scene.html -o clip.zip --start 1.5 --duration 2 --prefix shot
+python3 -m reelcrew frames scene.html -o frames.zip --captions subs.srt --json
+```
+
+- Defaults are frame-exact, unlike the previews: `--fps` defaults
+  to the scene's own frame rate and `--width` to the scene width.
+  `--fps` is a cap (never above the scene's own fps -- no invented
+  frames); an explicit width (16-3840) keeps the aspect ratio and
+  may upscale, area-averaged when shrinking and nearest-neighbour
+  when enlarging, exactly like the still export.
+- `--start SECONDS` / `--duration SECONDS` trim a window out of the
+  scene; the window must fit inside it. `--prefix NAME` renames the
+  frames (`shot_000001.png`, ...); numbering is 1-based and
+  zero-padded to at least six digits. `--captions subs.srt` (plus
+  the usual caption options) burns each frame's cue in exactly as
+  the MP4 does; captions timed past the scene end are an error.
+  `--json` prints the export summary (or the error) as JSON.
+- The zip is deterministic -- fixed entry timestamps, so the same
+  scene with the same options produces the same archive bytes.
+  Everything is validated before any output is written -- bad fps,
+  width, prefix or trim window, a sequence over 10000 frames, or
+  an output that would overwrite the scene -- with a plain error
+  and no partial sequence. The result lands via a temporary
+  file/folder moved into place only on success, so a failed export
+  never clobbers a previous one, and a folder target that already
+  contains files is refused rather than merged into, so stale
+  frames can never survive into a new sequence. No `ffmpeg`
+  needed. Python API: `export_frames()`, `frames_plan()`,
+  `frame_name()`, `FramesPlan`, `FramesResult`, `FramesError`.
+
 ## Multi-scene timelines
 
 `python3 -m reelcrew timeline timeline.json -o film.mp4` joins several
@@ -534,9 +591,69 @@ python3 -m reelcrew timeline timeline.json -o film.mp4 \
   `CaptionError`, plus `captions=` parameters on `render()` /
   `render_timeline()`.
 
+## Subtitle export (SRT / WebVTT)
+
+`python3 -m reelcrew captions scene.html -o subs.srt` turns the
+scene's own timed `text` elements into a standard subtitle file --
+the reverse of the burn-in above -- so the words can travel as a
+separate, selectable track for players, platforms and translators
+instead of living only as pixels. `-o subs.vtt` writes WebVTT; the
+format comes from the extension, or from `--format srt|vtt` (which
+must agree with a `.srt`/`.vtt` extension, and may name the format
+for any other extension). With no `-o` the subtitles print to
+stdout (SRT unless `--format` says otherwise), ready to pipe.
+
+```sh
+python3 -m reelcrew captions scene.html -o subs.srt
+python3 -m reelcrew captions scene.html -o subs.vtt --min-duration 1.2 --min-gap 0.08
+python3 -m reelcrew captions scene.html --format vtt > subs.vtt
+python3 -m reelcrew captions scene.html -o subs.srt --json
+```
+
+- Cues never overlap (neither format allows it): when several text
+  elements are on screen at once, the timeline splits at every
+  start/end boundary and each interval becomes one cue whose lines
+  are the active texts in document order -- a title that stays up
+  while a subtitle joins it exports as the title alone, then title
+  over subtitle. Exact duplicate lines in one cue collapse to one,
+  whitespace is normalised (explicit line breaks are kept), and
+  fully transparent text (`data-opacity="0"`) is skipped, since it
+  is not on screen. Times are integer milliseconds, rounded
+  half-up, and every cue lasts at least 1ms.
+- `--merge-gap SECONDS` merges identical consecutive cues separated
+  by at most that much silence (default `0`: only touching or
+  overlapping repeats merge, so a held line does not flicker).
+  `--min-gap SECONDS` trims cue ends so at least that much silence
+  separates consecutive cues. `--min-duration SECONDS` extends
+  short cues where there is room -- never past the next cue
+  (keeping `--min-gap`) and never past the end of the scene.
+- WebVTT output carries the `WEBVTT` header, dot-millisecond
+  timestamps, and `&`/`<`/`>` escaped as the format requires; SRT
+  is numbered cues with comma milliseconds and literal text, and
+  round-trips through the burn-in parser above. `--json` prints
+  the export summary (or the error) as JSON and needs `-o`, since
+  stdout is where the subtitles themselves go.
+- Everything is validated before any output is written -- a scene
+  with no visible text, a format/extension mismatch, an unknown
+  extension without `--format`, out-of-range options, a
+  `--min-gap` that would erase a cue, or an output that would
+  overwrite the scene -- with a plain error and no partial file.
+  The export goes to a temporary file moved into place only on
+  success, so a failed export never clobbers a previous subtitle
+  file. No `ffmpeg` needed. Python API: `export_subtitles()`,
+  `build_subtitle_cues()`, `format_subtitles()`,
+  `infer_subtitle_format()`, `SubtitleResult`, `SubtitleError`,
+  `SUBTITLE_FORMATS`.
+
+
 ## Beat planning
 
-`python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24` plans
+`python3 -m reelcrew captions examples/hello.html -o hello.srt
+python3 -m reelcrew captions examples/hello.html -o hello.vtt
+python3 -m reelcrew captions examples/hello.html --format vtt
+python3 -m reelcrew palette examples/hello.html
+python3 -m reelcrew palette examples/hello.html --format css -o palette.css
+python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24` plans
 where each musical beat lands on the film's frame grid:
 
 - Every beat's frame is rounded **once, from its absolute time**
@@ -565,15 +682,17 @@ where each musical beat lands on the film's frame grid:
   comes later.
 - Shapes are flat rects and circles. No images, gradients, or CSS.
   Audio is one track per film (no mixing of several tracks yet).
-  Captions are burned in (no separate subtitle stream yet) and use
-  the same bitmap font, so unsupported characters draw as `?`.
+  Burned-in captions use the same bitmap font, so unsupported
+  characters draw as `?`; subtitle export writes the scene's text
+  as SRT/WebVTT files, but no subtitle stream is muxed into the
+  MP4 yet.
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
   `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng` require
   `ffmpeg` (WebP also needs its libwebp encoder);
-  `check`, `inspect`, `storyboard`, `sheet`, `frame`, `beats` and
-  `batch --dry-run` need only Python. Batch jobs render one after
+  `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
+  `captions`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is
   arithmetic on the tempo you give it; it does not listen to audio or

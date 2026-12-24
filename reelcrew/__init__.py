@@ -16,8 +16,15 @@ from .beats import (BeatError, BeatLanding, Handoff, HandoffIssue,
                     beat_time, frame_for_time, hero_landing, parse_handoff,
                     plan_beats, settle_frames, validate_handoffs)
 from .check import CheckReport, Issue, check_scene
+from .frames import (MAX_FRAMES as FRAMES_MAX_FRAMES, FramesError,
+                     FramesPlan, FramesResult, export_frames, frame_name,
+                     frames_plan)
 from .gif import (GifError, GifPlan, GifResult, build_gif_command,
                   export_gif, gif_plan)
+from .palette import (FORMATS as PALETTE_FORMATS, PaletteEntry,
+                      PaletteError, PaletteResult, build_palette,
+                      contrast_ratio, export_palette, format_palette,
+                      relative_luminance)
 from .render import (RenderError, RenderResult, build_encode_command,
                      render)
 from .scene import Element, Scene, SceneError, load_scene, parse_scene
@@ -27,13 +34,17 @@ from .still import (StillError, StillPlan, StillResult, export_still,
                     scale_frame, still_plan, still_png)
 from .storyboard import (StoryboardError, StoryboardResult, sample_times,
                          storyboard)
+from .subtitles import (FORMATS as SUBTITLE_FORMATS, SubtitleError,
+                        SubtitleResult, build_subtitle_cues,
+                        export_subtitles, format_subtitles,
+                        infer_subtitle_format)
 from .webp import (PRESETS as WEBP_PRESETS, WebpError, WebpPlan, WebpResult,
                    build_webp_command, export_webp, webp_plan)
 from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.8.0"
+__version__ = "0.11.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -64,4 +75,12 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "build_webp_command", "export_webp", "WEBP_PRESETS",
            "ApngError", "ApngPlan", "ApngResult", "apng_plan",
            "build_apng_command", "export_apng",
+           "SubtitleError", "SubtitleResult", "SUBTITLE_FORMATS",
+           "build_subtitle_cues", "export_subtitles",
+           "format_subtitles", "infer_subtitle_format",
+           "PaletteError", "PaletteEntry", "PaletteResult",
+           "PALETTE_FORMATS", "build_palette", "export_palette",
+           "format_palette", "contrast_ratio", "relative_luminance",
+           "FramesError", "FramesPlan", "FramesResult", "frames_plan",
+           "frame_name", "export_frames", "FRAMES_MAX_FRAMES",
            "__version__"]

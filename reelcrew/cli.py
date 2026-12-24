@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|gif|webp|apng|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|gif|webp|apng|captions|palette|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -12,11 +12,16 @@ from .batch import BatchError, load_batch, render_batch
 from .beats import BeatError, plan_beats
 from .captions import CaptionError, POSITIONS, make_caption_track
 from .check import CheckReport, Issue, check_scene
+from .frames import FramesError, export_frames
 from .gif import DITHERS, GifError, export_gif
+from .palette import FORMATS as PALETTE_FORMATS
+from .palette import PaletteError, export_palette
 from .render import RenderError, render
 from .scene import SceneError, load_scene
 from .sheet import SheetError, export_sheet, parse_sheet_times
 from .still import StillError, export_still
+from .subtitles import FORMATS as SUBTITLE_FORMATS
+from .subtitles import SubtitleError, export_subtitles
 from .storyboard import StoryboardError, storyboard
 from .webp import PRESETS, WebpError, export_webp
 from .timeline import TimelineError, load_timeline, render_timeline
@@ -151,6 +156,105 @@ def _run_batch(manifest: str, dry_run: bool, as_json: bool) -> int:
     return 0
 
 
+def _run_captions(args) -> int:
+    """Export a scene's timed text as SRT/WebVTT subtitles."""
+    try:
+        if args.json and not args.output:
+            raise SubtitleError(
+                "--json needs an output file (-o PATH); without one "
+                "the subtitles themselves go to stdout")
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise SubtitleError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = export_subtitles(
+            load_scene(args.scene), args.output, format=args.format,
+            merge_gap=args.merge_gap, min_duration=args.min_duration,
+            min_gap=args.min_gap)
+    except (SceneError, SubtitleError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    elif result.output is None:
+        sys.stdout.write(result.content)
+    else:
+        skipped = (f", {result.skipped_invisible} invisible skipped"
+                   if result.skipped_invisible else "")
+        print(f"wrote {result.output} "
+              f"({result.format.upper()}, {len(result.cues)} cue(s) "
+              f"from {result.text_elements} text element(s){skipped}, "
+              f"{result.size_bytes / 1024:.1f} KiB)")
+    return 0
+
+
+def _run_palette(args) -> int:
+    """List a scene's colours with contrast against the background."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise PaletteError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = export_palette(load_scene(args.scene), args.output,
+                                format=args.format)
+    except (SceneError, PaletteError) as exc:
+        if args.format == "json":
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.output:
+        print(f"wrote {result.output} ({len(result.entries)} colour(s), "
+              f"{result.format}, {result.size_bytes / 1024:.1f} KiB)")
+    else:
+        sys.stdout.write(result.content)
+    return 0
+
+
+def _run_frames(args) -> int:
+    """Export a scene as a numbered PNG frame sequence."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise FramesError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_frames(
+            load_scene(args.scene), args.output, fps=args.fps,
+            width=args.width, start=args.start, duration=args.duration,
+            prefix=args.prefix, captions=_captions_from_args(args))
+    except (SceneError, CaptionError, FramesError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        print(f"wrote {result.output} "
+              f"({result.frames} PNG frames "
+              f"{result.first_frame}..{result.last_frame} + "
+              f"manifest.json in a {result.container}, "
+              f"{result.width}x{result.height}, {result.fps:g} fps, "
+              f"{result.duration:g}s from {result.start:g}s, "
+              f"{result.size_bytes / 1024:.1f} KiB"
+              + _caption_note(result.captions) + ")")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="reelcrew",
@@ -254,6 +358,38 @@ def main(argv: list[str] | None = None) -> int:
                               "kept (default: the scene width)")
     _add_caption_args(p_frame)
 
+    p_frames = sub.add_parser(
+        "frames",
+        help="export a scene as a numbered PNG frame sequence "
+             "(frame_000001.png, frame_000002.png, ... plus a "
+             "manifest.json; -o frames.zip for one archive or -o "
+             "folder for a folder of frames; scene fps and size by "
+             "default, optional caption burn-in; no ffmpeg needed)")
+    p_frames.add_argument("scene", help="scene .html file")
+    p_frames.add_argument("-o", "--output", required=True,
+                          help="output .zip archive, or folder to "
+                               "write the frames into")
+    p_frames.add_argument("--fps", type=float, default=None, metavar="N",
+                          help="frame-rate cap (default: the scene's "
+                               "own fps, frame-exact; never above it)")
+    p_frames.add_argument("--width", type=int, default=None, metavar="PX",
+                          help="frame width in pixels, aspect ratio "
+                               "kept (default: the scene width; may "
+                               "upscale)")
+    p_frames.add_argument("--start", type=float, default=0.0,
+                          metavar="SECONDS",
+                          help="trim: start this far into the scene")
+    p_frames.add_argument("--duration", type=float, default=None,
+                          metavar="SECONDS",
+                          help="trim: export only this many seconds")
+    p_frames.add_argument("--prefix", default="frame", metavar="NAME",
+                          help="frame file-name prefix (default "
+                               "frame: frame_000001.png, ...)")
+    p_frames.add_argument("--json", action="store_true",
+                          help="print the export summary (or the "
+                               "error) as JSON")
+    _add_caption_args(p_frames)
+
     p_gif = sub.add_parser(
         "gif",
         help="export a scene as an animated GIF preview "
@@ -349,6 +485,52 @@ def main(argv: list[str] | None = None) -> int:
                         help="trim: export only this many seconds")
     _add_caption_args(p_apng)
 
+
+    p_captions = sub.add_parser(
+        "captions",
+        help="export a scene's timed text as SRT/WebVTT subtitles "
+             "(format from the -o extension or --format; without -o "
+             "the subtitles print to stdout; overlapping texts stack "
+             "as lines in one cue, never overlapping cues)")
+    p_captions.add_argument("scene", help="scene .html file")
+    p_captions.add_argument("-o", "--output", default=None,
+                            help="output .srt or .vtt (default: print "
+                                 "to stdout)")
+    p_captions.add_argument("--format", choices=SUBTITLE_FORMATS,
+                            default=None,
+                            help="subtitle format (default: from the "
+                                 "output extension; srt for stdout)")
+    p_captions.add_argument("--merge-gap", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="merge identical consecutive cues "
+                                 "separated by at most this much "
+                                 "silence (default 0 = only "
+                                 "touching/overlapping repeats)")
+    p_captions.add_argument("--min-duration", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="extend cues shorter than this where "
+                                 "there is room (never past the next "
+                                 "cue or the scene end)")
+    p_captions.add_argument("--min-gap", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="trim cue ends so at least this much "
+                                 "silence separates consecutive cues")
+    p_captions.add_argument("--json", action="store_true",
+                            help="print the export summary (or the "
+                                 "error) as JSON; needs -o")
+
+    p_palette = sub.add_parser(
+        "palette",
+        help="list a scene's colours (background first, then by "
+             "screen time) with roles and WCAG contrast against "
+             "the background; low-contrast text is flagged")
+    p_palette.add_argument("scene", help="scene .html file")
+    p_palette.add_argument("-o", "--output", default=None,
+                           help="write to this file instead of stdout")
+    p_palette.add_argument("--format", choices=PALETTE_FORMATS,
+                           default="text",
+                           help="output format (default text)")
+
     p_timeline = sub.add_parser(
         "timeline",
         help="render a JSON timeline of scenes to one MP4 "
@@ -399,6 +581,12 @@ def main(argv: list[str] | None = None) -> int:
                          help="print the plan as JSON")
 
     args = parser.parse_args(argv)
+    if args.command == "frames":
+        return _run_frames(args)
+    if args.command == "captions":
+        return _run_captions(args)
+    if args.command == "palette":
+        return _run_palette(args)
     if args.command == "batch":
         return _run_batch(args.manifest, args.dry_run, args.json)
     if args.command == "check":

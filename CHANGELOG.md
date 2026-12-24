@@ -1,5 +1,105 @@
 # Changelog
 
+## 0.11.0 — 2026-12-24
+
+- Frame-sequence export: `python3 -m reelcrew frames scene.html
+  -o frames.zip` exports the scene as a numbered PNG sequence
+  (`frame_000001.png`, `frame_000002.png`, ...) packed into one
+  zip archive, or into a folder with `-o folder`; a
+  `manifest.json` travels with the frames either way, recording
+  size, frame rate, trim window and each frame's scene time.
+  Defaults are frame-exact (the scene's own fps and width);
+  `--fps` caps the rate (never above the scene's own -- no
+  invented frames), `--width` rescales keeping the aspect ratio
+  (16-3840, may upscale), `--start`/`--duration` trim a window,
+  `--prefix` renames the frames, and `--captions subs.srt` burns
+  cues in exactly as the MP4 does. `--json` prints the export
+  summary (or the error) as JSON. The zip is deterministic
+  (fixed entry timestamps: same scene + options = same bytes).
+  Everything is validated before any output is touched -- bad
+  fps/width/prefix/trim, a sequence over 10000 frames, or an
+  output that would overwrite the scene -- and the result lands
+  atomically via a temporary file/folder, so failures never
+  clobber a previous export; a folder target that already
+  contains files is refused rather than merged into. No ffmpeg
+  needed. New module `reelcrew/frames.py`; Python API:
+  `export_frames()`, `frames_plan()`, `frame_name()`,
+  `FramesPlan`, `FramesResult`, `FramesError`,
+  `FRAMES_MAX_FRAMES`.
+- Tests for frame-exact defaults, fps capping, trim windows, the
+  10000-frame cap, prefix validation, zip contents/manifest/
+  determinism, caption burn-in, folder export and non-empty
+  refusal, atomic failure behaviour, CLI JSON and scene
+  overwrite refusal.
+
+## 0.10.0 — 2026-12-24
+
+- Colour palette: `python3 -m reelcrew palette scene.html` lists
+  every colour a scene uses -- background first, then element
+  colours ranked by opacity-weighted screen seconds -- with roles
+  (background/text/shape), element counts, relative luminance and
+  WCAG contrast ratio against the background; text colours under
+  the 4.5:1 AA line are flagged LOW CONTRAST TEXT. Fully
+  transparent elements are skipped and counted. `--format json`
+  for machines, `--format css` for `:root` custom properties
+  (`--reelcrew-background`, `--reelcrew-2`, ...), `-o FILE`
+  writes atomically and refuses to overwrite the scene. No ffmpeg
+  needed. New module `reelcrew/palette.py`; Python API:
+  `build_palette()`, `format_palette()`, `export_palette()`,
+  `contrast_ratio()`, `relative_luminance()`, `PaletteEntry`,
+  `PaletteResult`, `PaletteError`, `PALETTE_FORMATS`.
+- Tests for ranking/roles/screen-seconds, invisible skipping,
+  black/white 21:1 contrast, low-contrast flagging, all three
+  formats, atomic export, CLI JSON and overwrite refusal.
+
+## 0.9.0 — 2026-12-24
+
+- Subtitle export: `python3 -m reelcrew captions scene.html
+  -o subs.srt` turns the scene's own timed `text` elements into a
+  standard subtitle file -- the reverse of the SRT burn-in -- so
+  the words can travel as a separate, selectable track instead of
+  living only as pixels. `-o subs.vtt` writes WebVTT; the format
+  is inferred from the extension or given with `--format srt|vtt`
+  (which must agree with a `.srt`/`.vtt` extension and may name
+  the format for any other), and with no `-o` the subtitles print
+  to stdout. Cues never overlap: simultaneous texts split the
+  timeline at every start/end boundary and stack as lines in one
+  cue, in document order, with exact duplicate lines collapsed,
+  whitespace normalised (line breaks kept), fully transparent
+  text skipped, and integer-millisecond times rounded half-up
+  (every cue at least 1ms). `--merge-gap SECONDS` merges
+  identical consecutive cues across a short silence (default 0 =
+  touching/overlapping repeats only), `--min-gap SECONDS` trims
+  cue ends to keep that much silence between cues, and
+  `--min-duration SECONDS` extends short cues where there is room
+  (never past the next cue, keeping `--min-gap`, or the scene
+  end). WebVTT carries the `WEBVTT` header, dot milliseconds and
+  `&`/`<`/`>` escaping; SRT is numbered, comma milliseconds,
+  literal text, and round-trips through the burn-in parser.
+  `--json` prints the summary (or the error) as JSON and needs
+  `-o`. Everything is validated before any output is written --
+  no visible text, format/extension mismatch, unknown extension
+  without `--format`, out-of-range options, an impossible
+  `--min-gap`, or an output that would overwrite the scene --
+  with plain errors; the file lands via a temporary file moved
+  into place only on success, so failures never clobber a
+  previous subtitle file. No ffmpeg needed. New module
+  `reelcrew/subtitles.py`. Python API: `export_subtitles()`,
+  `build_subtitle_cues()`, `format_subtitles()`,
+  `infer_subtitle_format()`, `SubtitleResult`, `SubtitleError`,
+  `SUBTITLE_FORMATS` exported from the package.
+- Tests for overlapping texts stacking without overlapping cues,
+  document order, shape/invisible/duplicate handling, whitespace
+  normalisation, millisecond rounding and clamping, merge-gap
+  bridging and its limits, min-duration extension caps (next cue,
+  scene end, min-gap), min-gap trimming and the impossible case,
+  the option validation matrix, exact SRT/WebVTT shapes, SRT
+  round-trip through the burn-in parser, WebVTT escaping, format
+  inference and mismatch, atomic export preserving an existing
+  file with no temp leftovers, parent-folder creation, stdout and
+  `--json` CLI modes including JSON errors, and the
+  overwrite-the-scene guard.
+
 ## 0.8.0 — 2026-12-23
 
 - Animated PNG (APNG) export: `python3 -m reelcrew apng scene.html

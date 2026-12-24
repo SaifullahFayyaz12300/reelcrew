@@ -181,7 +181,7 @@ class CliTests(unittest.TestCase):
             self.assertTrue(result.output.is_file())
 
     def test_version_bumped(self):
-        self.assertEqual(__version__, "0.8.0")
+        self.assertEqual(__version__, "0.11.0")
 
 
 if __name__ == "__main__":
