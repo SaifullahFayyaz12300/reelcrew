@@ -140,7 +140,7 @@ class ExportTests(unittest.TestCase):
         self.assertFalse(json.loads(buf.getvalue())["ok"])
 
     def test_version(self):
-        self.assertEqual(__version__, "0.14.0")
+        self.assertEqual(__version__, "0.15.0")
 
 
 if __name__ == "__main__":

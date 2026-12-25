@@ -32,6 +32,10 @@ from .palette import (FORMATS as PALETTE_FORMATS, PaletteEntry,
 from .render import (RenderError, RenderResult, build_encode_command,
                      render)
 from .scene import Element, Scene, SceneError, load_scene, parse_scene
+from .shotlist import (FORMATS as SHOTLIST_FORMATS, Shot,
+                       ShotlistError, ShotlistResult, build_shotlist,
+                       export_shotlist, format_shotlist,
+                       infer_shotlist_format)
 from .sheet import (SheetError, SheetPlan, SheetResult, export_sheet,
                     parse_sheet_times, sheet_plan, sheet_png)
 from .spritesheet import (MAX_ATLAS_PIXELS, SpritesheetError,
@@ -56,7 +60,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.14.0"
+__version__ = "0.15.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -105,4 +109,7 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "TRANSCRIPT_FORMATS", "build_transcript",
            "export_transcript", "format_transcript",
            "infer_transcript_format",
+           "Shot", "ShotlistError", "ShotlistResult",
+           "SHOTLIST_FORMATS", "build_shotlist", "export_shotlist",
+           "format_shotlist", "infer_shotlist_format",
            "__version__"]

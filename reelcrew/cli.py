@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|captions|chapters|transcript|palette|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|captions|chapters|transcript|shotlist|palette|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -19,7 +19,9 @@ from .gif import DITHERS, GifError, export_gif
 from .palette import FORMATS as PALETTE_FORMATS
 from .palette import PaletteError, export_palette
 from .render import RenderError, render
-from .scene import SceneError, load_scene
+from .scene import KINDS, SceneError, load_scene
+from .shotlist import FORMATS as SHOTLIST_FORMATS
+from .shotlist import ShotlistError, export_shotlist
 from .spritesheet import SpritesheetError, export_spritesheet
 from .sheet import SheetError, export_sheet, parse_sheet_times
 from .still import StillError, export_still
@@ -274,6 +276,45 @@ def _run_transcript(args) -> int:
               f"({result.format}, {len(result.entries)} entry(s) "
               f"from {result.text_elements} text element(s){skipped}, "
               f"{result.words} word(s), "
+              f"{result.size_bytes / 1024:.1f} KiB)")
+    return 0
+
+
+def _run_shotlist(args) -> int:
+    """Export every timed element of a scene as a shot list."""
+    try:
+        if args.json and not args.output:
+            raise ShotlistError(
+                "--json needs an output file (-o PATH); without one "
+                "the shot list itself goes to stdout")
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise ShotlistError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = export_shotlist(
+            load_scene(args.scene), args.output, format=args.format,
+            min_duration=args.min_duration, kind=args.kind)
+    except (SceneError, ShotlistError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    elif result.output is None:
+        sys.stdout.write(result.content)
+    else:
+        skipped = result.skipped_invisible + result.skipped_kind \
+            + result.skipped_short
+        note = f", {skipped} element(s) skipped" if skipped else ""
+        print(f"wrote {result.output} "
+              f"({result.format}, {len(result.shots)} shot(s) "
+              f"from {result.elements} element(s){note}, "
               f"{result.size_bytes / 1024:.1f} KiB)")
     return 0
 
@@ -729,6 +770,34 @@ def main(argv: list[str] | None = None) -> int:
                               help="print the export summary (or "
                                    "the error) as JSON; needs -o")
 
+    p_shotlist = sub.add_parser(
+        "shotlist",
+        help="export a shot list of a scene's timed elements "
+             "(every visible text, rect and circle, in start "
+             "order): a CSV table (index, start, end, duration, "
+             "label) for a spreadsheet, a Markdown table, or JSON "
+             "with exact millisecond times; without -o the shot "
+             "list prints to stdout as CSV")
+    p_shotlist.add_argument("scene", help="scene .html file")
+    p_shotlist.add_argument("-o", "--output", default=None,
+                            help="output .csv, .md or .json "
+                                 "(default: print to stdout)")
+    p_shotlist.add_argument("--format", choices=SHOTLIST_FORMATS,
+                            default=None,
+                            help="shot list format (default: from "
+                                 "the output extension; csv for "
+                                 "stdout)")
+    p_shotlist.add_argument("--min-duration", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="drop shots shorter than this "
+                                 "(default 0; keeps every element)")
+    p_shotlist.add_argument("--kind", choices=KINDS, default=None,
+                            help="keep only elements of this kind "
+                                 "(default: text, rect and circle)")
+    p_shotlist.add_argument("--json", action="store_true",
+                            help="print the export summary (or the "
+                                 "error) as JSON; needs -o")
+
     p_palette = sub.add_parser(
         "palette",
         help="list a scene's colours (background first, then by "
@@ -801,6 +870,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_chapters(args)
     if args.command == "transcript":
         return _run_transcript(args)
+    if args.command == "shotlist":
+        return _run_shotlist(args)
     if args.command == "palette":
         return _run_palette(args)
     if args.command == "batch":

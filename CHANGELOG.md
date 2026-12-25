@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.15.0 — 2026-12-25
+
+- Shot-list export: `python3 -m reelcrew shotlist scene.html`
+  lists every timed element of a scene -- text, rect and circle
+  alike, unlike the text-only subtitle, chapter and transcript
+  exports -- as a production table with columns `index`, `start`,
+  `end`, `duration` and `label` (the element's own text, or a
+  compact shape description with size, colour, position and
+  motion). Rows are in start order with document order breaking
+  ties and overlaps kept separate; fully transparent elements are
+  skipped and counted. Formats: CSV (the stdout default, times in
+  seconds to three decimals), a Markdown table under a
+  `# Shot list` heading (pipes in labels escaped), and JSON with
+  exact millisecond times and each element's kind. `--kind
+  text|rect|circle` keeps one kind and `--min-duration` drops
+  shorter rows, both counted in the summary. Format from the
+  `-o` extension or `--format`; stdout when no `-o`; atomic
+  writes, scene-overwrite refusal, `--json` summary/error. No
+  ffmpeg needed to export. New module `reelcrew/shotlist.py`;
+  Python API: `export_shotlist()`, `build_shotlist()`,
+  `format_shotlist()`, `infer_shotlist_format()`, `Shot`,
+  `ShotlistResult`, `ShotlistError`, `SHOTLIST_FORMATS`.
+- Tests for derivation (ordering and tie-breaks, labels for text,
+  shapes and motion, invisible/kind/min-duration drops and
+  counts, clamping), all three formats and CSV/Markdown escaping,
+  format inference, atomic export and previous-file preservation,
+  and CLI JSON/refusals.
+
 ## 0.14.0 — 2026-12-25
 
 - Transcript export: `python3 -m reelcrew transcript scene.html`

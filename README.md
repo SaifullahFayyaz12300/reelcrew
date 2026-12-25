@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.14.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.15.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -15,6 +15,8 @@ SRT/WebVTT subtitles, derives chapter markers from its timed
 text (description lines, JSON, or ffmetadata to mux into an MP4),
 exports a readable transcript of its timed text (timestamped text,
 Markdown, or JSON),
+exports a shot list of every timed element (CSV, Markdown table,
+or JSON),
 lists the scene's colour palette with
 WCAG contrast against the background (text/JSON/CSS variables),
 plans beat
@@ -60,6 +62,8 @@ python3 -m reelcrew chapters examples/hello.html
 python3 -m reelcrew chapters examples/hello.html -o chapters.ffmeta --min-gap 10
 python3 -m reelcrew transcript examples/hello.html
 python3 -m reelcrew transcript examples/hello.html -o transcript.md --title Hello
+python3 -m reelcrew shotlist examples/hello.html
+python3 -m reelcrew shotlist examples/hello.html -o shots.csv --kind text
 python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24 --settle 0.25
 python3 -m reelcrew batch batch.json --dry-run
 python3 -m reelcrew batch batch.json --json
@@ -775,6 +779,54 @@ python3 -m reelcrew transcript scene.html -o transcript.json --json
   `TranscriptEntry`, `TranscriptResult`, `TranscriptError`,
   `TRANSCRIPT_FORMATS`.
 
+## Shot list export
+
+`python3 -m reelcrew shotlist scene.html` lists every timed element
+of the scene -- text, rect and circle alike, unlike the
+text-only subtitles, chapters and transcript above -- as the
+production table a producer, editor or reviewer checks a scene
+against without rendering it. One row per visible element, in
+start order (document order breaks ties, overlaps stay separate
+rows), with columns `index`, `start`, `end`, `duration` and
+`label`: the element's own text for a text element, or a compact
+shape description otherwise (`rect 560x8 #2b3245 at (40,292)`,
+`circle r=46 #f2c14e at (320,330) -> (320,150)`, the arrow when
+the element moves). With no `-o` the shot list prints to stdout
+as CSV (times in seconds to three decimals); `-o shots.md` writes
+a Markdown table under a `# Shot list` heading and `-o shots.json`
+writes JSON with exact millisecond times and each element's kind.
+`--format csv|markdown|json` names the format outright (it must
+agree with a `.csv`/`.md`/`.json` extension).
+
+```sh
+python3 -m reelcrew shotlist scene.html
+python3 -m reelcrew shotlist scene.html -o shots.csv
+python3 -m reelcrew shotlist scene.html --kind text --min-duration 1
+python3 -m reelcrew shotlist scene.html -o shots.json --json
+```
+
+- `--kind text|rect|circle` keeps only one kind of element and
+  `--min-duration SECONDS` drops rows shorter than that; fully
+  transparent elements (`data-opacity="0"`) are always skipped.
+  Every drop is counted in the summary. Text labels are
+  whitespace-normalised with explicit line breaks joined by
+  ` / `; times are integer milliseconds, rounded half-up and
+  clamped inside the scene, so `duration` always equals
+  `end - start`.
+- `--json` prints the export summary (shots, elements, skipped
+  counts) or the error as JSON and needs `-o`, since stdout is
+  where the shot list itself goes.
+- Everything is validated before any output is written -- a scene
+  with no rows left, a format/extension mismatch, an unknown
+  extension without `--format`, an out-of-range option, or an
+  output that would overwrite the scene -- with a plain error and
+  no partial file. The export goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous shot list. No `ffmpeg` needed. Python API:
+  `export_shotlist()`, `build_shotlist()`, `format_shotlist()`,
+  `infer_shotlist_format()`, `Shot`, `ShotlistResult`,
+  `ShotlistError`, `SHOTLIST_FORMATS`.
+
 ## Beat planning
 
 `python3 -m reelcrew captions examples/hello.html -o hello.srt
@@ -821,7 +873,7 @@ where each musical beat lands on the film's frame grid:
   `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng` require
   `ffmpeg` (WebP also needs its libwebp encoder);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
-  `captions`, `chapters`, `transcript`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
+  `captions`, `chapters`, `transcript`, `shotlist`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is
   arithmetic on the tempo you give it; it does not listen to audio or
