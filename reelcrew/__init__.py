@@ -16,6 +16,10 @@ from .beats import (BeatError, BeatLanding, Handoff, HandoffIssue,
                     beat_time, frame_for_time, hero_landing, parse_handoff,
                     plan_beats, settle_frames, validate_handoffs)
 from .check import CheckReport, Issue, check_scene
+from .chapters import (FORMATS as CHAPTER_FORMATS, Chapter,
+                       ChapterError, ChapterResult, build_chapters,
+                       export_chapters, format_chapters,
+                       format_timestamp, infer_chapter_format)
 from .frames import (MAX_FRAMES as FRAMES_MAX_FRAMES, FramesError,
                      FramesPlan, FramesResult, export_frames, frame_name,
                      frames_plan)
@@ -30,6 +34,9 @@ from .render import (RenderError, RenderResult, build_encode_command,
 from .scene import Element, Scene, SceneError, load_scene, parse_scene
 from .sheet import (SheetError, SheetPlan, SheetResult, export_sheet,
                     parse_sheet_times, sheet_plan, sheet_png)
+from .spritesheet import (MAX_ATLAS_PIXELS, SpritesheetError,
+                          SpritesheetPlan, SpritesheetResult,
+                          export_spritesheet, spritesheet_plan)
 from .still import (StillError, StillPlan, StillResult, export_still,
                     scale_frame, still_plan, still_png)
 from .storyboard import (StoryboardError, StoryboardResult, sample_times,
@@ -40,11 +47,16 @@ from .subtitles import (FORMATS as SUBTITLE_FORMATS, SubtitleError,
                         infer_subtitle_format)
 from .webp import (PRESETS as WEBP_PRESETS, WebpError, WebpPlan, WebpResult,
                    build_webp_command, export_webp, webp_plan)
+from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
+                         TranscriptEntry, TranscriptError,
+                         TranscriptResult, build_transcript,
+                         export_transcript, format_transcript,
+                         infer_transcript_format)
 from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.11.0"
+__version__ = "0.14.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -83,4 +95,14 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "format_palette", "contrast_ratio", "relative_luminance",
            "FramesError", "FramesPlan", "FramesResult", "frames_plan",
            "frame_name", "export_frames", "FRAMES_MAX_FRAMES",
+           "SpritesheetError", "SpritesheetPlan", "SpritesheetResult",
+           "spritesheet_plan", "export_spritesheet", "MAX_ATLAS_PIXELS",
+           "Chapter", "ChapterError", "ChapterResult",
+           "CHAPTER_FORMATS", "build_chapters", "export_chapters",
+           "format_chapters", "format_timestamp",
+           "infer_chapter_format",
+           "TranscriptEntry", "TranscriptError", "TranscriptResult",
+           "TRANSCRIPT_FORMATS", "build_transcript",
+           "export_transcript", "format_transcript",
+           "infer_transcript_format",
            "__version__"]

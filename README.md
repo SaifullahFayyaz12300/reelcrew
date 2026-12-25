@@ -6,12 +6,16 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.11.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.14.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
 SRT captions into either and exports a scene's own timed text as
-SRT/WebVTT subtitles, lists the scene's colour palette with
+SRT/WebVTT subtitles, derives chapter markers from its timed
+text (description lines, JSON, or ffmetadata to mux into an MP4),
+exports a readable transcript of its timed text (timestamped text,
+Markdown, or JSON),
+lists the scene's colour palette with
 WCAG contrast against the background (text/JSON/CSS variables),
 plans beat
 landings for films cut to music, checks scenes for likely mistakes,
@@ -41,6 +45,7 @@ python3 -m reelcrew apng examples/hello.html -o hello.apng
 python3 -m reelcrew apng examples/hello.html -o hello.apng --width 480 --fps 12 --compression 9
 python3 -m reelcrew frames examples/hello.html -o frames.zip
 python3 -m reelcrew frames examples/hello.html -o frames --fps 12 --width 480 --json
+python3 -m reelcrew spritesheet examples/hello.html -o atlas.png --fps 12 --width 320
 python3 -m reelcrew render examples/hello.html -o hello.mp4
 python3 -m reelcrew render examples/hello.html -o hello.mp4 --audio music.mp3 --audio-volume 0.8 --audio-fade-out 1
 python3 -m reelcrew timeline timeline.json -o film.mp4 --audio music.mp3 --audio-loop
@@ -51,6 +56,10 @@ python3 -m reelcrew captions examples/hello.html -o hello.vtt
 python3 -m reelcrew captions examples/hello.html --format vtt
 python3 -m reelcrew palette examples/hello.html
 python3 -m reelcrew palette examples/hello.html --format css -o palette.css
+python3 -m reelcrew chapters examples/hello.html
+python3 -m reelcrew chapters examples/hello.html -o chapters.ffmeta --min-gap 10
+python3 -m reelcrew transcript examples/hello.html
+python3 -m reelcrew transcript examples/hello.html -o transcript.md --title Hello
 python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24 --settle 0.25
 python3 -m reelcrew batch batch.json --dry-run
 python3 -m reelcrew batch batch.json --json
@@ -375,6 +384,22 @@ python3 -m reelcrew frames scene.html -o frames.zip --captions subs.srt --json
   needed. Python API: `export_frames()`, `frames_plan()`,
   `frame_name()`, `FramesPlan`, `FramesResult`, `FramesError`.
 
+## Sprite-sheet atlas export
+
+`python3 -m reelcrew spritesheet scene.html -o atlas.png` tiles the
+sampled frames into ONE PNG atlas and writes `atlas.json` beside it
+mapping each frame's rectangle (x, y, width, height) and scene time
+-- the shape game engines, web animation, and thumbnail strips
+consume. Sampling matches the frame-sequence export (scene fps by
+default, `--fps` caps never above it, `--width` per frame keeping
+aspect, `--start`/`--duration` trim, `--captions` burn-in);
+`--columns` fixes the grid (default near-square) and `--padding PX`
+adds background-filled gaps between tiles to stop texture bleeding.
+The atlas is capped at about 64 megapixels with a plain error
+instead of a giant allocation. Both files land atomically, the
+output must end in `.png`, overwriting the scene is refused, and
+`--json` prints the summary (or the error). No ffmpeg needed.
+
 ## Multi-scene timelines
 
 `python3 -m reelcrew timeline timeline.json -o film.mp4` joins several
@@ -646,6 +671,110 @@ python3 -m reelcrew captions scene.html -o subs.srt --json
   `SUBTITLE_FORMATS`.
 
 
+## Chapter export
+
+`python3 -m reelcrew chapters scene.html` derives chapter markers
+from the scene's timed `text` elements -- one chapter per title
+card, starting when that text appears -- for the places viewers
+actually navigate: a platform description, a JSON sidecar, or real
+chapter markers muxed into the film. With no `-o` the chapters
+print to stdout as `MM:SS Title` lines (`H:MM:SS` past an hour),
+the shape platforms read from a description; `-o chapters.json`
+writes JSON with exact millisecond starts/ends, and
+`-o chapters.ffmeta` writes an ffmpeg metadata file to mux in
+with `ffmpeg -i film.mp4 -i chapters.ffmeta -map_metadata 1
+-codec copy out.mp4`. `--format text|json|ffmetadata` names the
+format outright (it must agree with a `.json`/`.ffmeta`
+extension; `.txt` is text unless `--format ffmetadata` says so).
+
+```sh
+python3 -m reelcrew chapters scene.html
+python3 -m reelcrew chapters scene.html -o chapters.txt --min-gap 10
+python3 -m reelcrew chapters scene.html -o chapters.ffmeta --start-offset 90
+python3 -m reelcrew chapters scene.html -o chapters.json --json
+```
+
+- Candidates are the visible text elements (`data-opacity="0"` is
+  skipped), titled by their first non-empty line, ordered by start
+  time. Several starting in the same millisecond collapse to the
+  largest text -- the heading, not the caption under it -- and a
+  candidate repeating the previous chapter's title is dropped;
+  both are counted in the `--json` summary.
+- The first chapter is pinned to the scene start even if its
+  title card fades in a moment later, so the list covers the
+  whole scene and a description list begins at `00:00` as
+  platforms require. Each chapter ends where the next begins, the
+  last at the scene end. The text form floors to whole seconds (a
+  marker never points past its title's appearance); JSON and
+  ffmetadata keep exact milliseconds, and ffmetadata titles escape
+  `\`, `=`, `;` and `#` as the format requires.
+- `--min-gap SECONDS` drops chapters starting less than that
+  after the previous kept chapter (`10` matches the minimum
+  chapter length common platforms enforce). `--start-offset
+  SECONDS` shifts every marker later, for a scene placed inside a
+  longer film. `--json` prints the export summary (or the error)
+  as JSON and needs `-o`, since stdout is where the chapters
+  themselves go.
+- Everything is validated before any output is written -- a scene
+  with no visible text, a format/extension mismatch, an unknown
+  extension without `--format`, out-of-range options, or an
+  output that would overwrite the scene -- with a plain error and
+  no partial file. The export goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous chapter file. No `ffmpeg` needed to export. Python
+  API: `export_chapters()`, `build_chapters()`,
+  `format_chapters()`, `format_timestamp()`,
+  `infer_chapter_format()`, `Chapter`, `ChapterResult`,
+  `ChapterError`, `CHAPTER_FORMATS`.
+
+## Transcript export
+
+`python3 -m reelcrew transcript scene.html` turns the scene's timed
+`text` elements into a document a person reads, searches, or quotes
+-- the accessibility/transcript companion to the film, distinct from
+the player-facing subtitles and the navigation chapters above.
+Every visible text element becomes one entry in appearance order:
+overlapping elements stay separate entries (they are not stacked
+into shared cues) and a line repeated later is kept again, because a
+transcript records what was shown. With no `-o` the transcript prints
+to stdout as `[MM:SS]`-prefixed paragraphs (`[H:MM:SS]` past an
+hour, floored to whole seconds); `-o transcript.md` writes Markdown
+(a `#` heading plus bold-timestamp list entries) and
+`-o transcript.json` writes JSON with exact millisecond starts/ends.
+`--format text|markdown|json` names the format outright (it must
+agree with a `.txt`/`.md`/`.json` extension).
+
+```sh
+python3 -m reelcrew transcript scene.html
+python3 -m reelcrew transcript scene.html -o transcript.md --title "My Film"
+python3 -m reelcrew transcript scene.html --no-timestamps > reading.txt
+python3 -m reelcrew transcript scene.html -o transcript.json --json
+```
+
+- Whitespace inside an element is normalised, explicit line breaks
+  are kept (continuation lines indent under the timestamp), and
+  fully transparent text (`data-opacity="0"`) is skipped and
+  counted. Times are integer milliseconds, rounded half-up and
+  clamped inside the scene.
+- `--no-timestamps` drops the `[MM:SS]` markers for a clean reading
+  copy (JSON keeps the exact millisecond times and omits only the
+  `timestamp` field). `--title TEXT` heads the document: a plain
+  first line in text, the `#` heading in Markdown (default
+  `Transcript`), a `title` field in JSON. `--json` prints the export
+  summary (entries, words, skipped count) or the error as JSON and
+  needs `-o`, since stdout is where the transcript itself goes.
+- Everything is validated before any output is written -- a scene
+  with no visible text, a format/extension mismatch, an unknown
+  extension without `--format`, an empty or over-long title, or an
+  output that would overwrite the scene -- with a plain error and
+  no partial file. The export goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous transcript. No `ffmpeg` needed. Python API:
+  `export_transcript()`, `build_transcript()`,
+  `format_transcript()`, `infer_transcript_format()`,
+  `TranscriptEntry`, `TranscriptResult`, `TranscriptError`,
+  `TRANSCRIPT_FORMATS`.
+
 ## Beat planning
 
 `python3 -m reelcrew captions examples/hello.html -o hello.srt
@@ -692,7 +821,7 @@ where each musical beat lands on the film's frame grid:
   `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng` require
   `ffmpeg` (WebP also needs its libwebp encoder);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
-  `captions`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
+  `captions`, `chapters`, `transcript`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is
   arithmetic on the tempo you give it; it does not listen to audio or

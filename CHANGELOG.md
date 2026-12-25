@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.14.0 — 2026-12-25
+
+- Transcript export: `python3 -m reelcrew transcript scene.html`
+  turns a scene's timed `text` elements into a readable document --
+  every visible element, in appearance order, overlaps kept as
+  separate entries and repeated lines kept again (unlike subtitle
+  cues, which stack, and chapters, which collapse). Formats:
+  `[MM:SS]`-prefixed text paragraphs (`[H:MM:SS]` past an hour,
+  floored to whole seconds, continuation lines indented), Markdown
+  (`#` heading, bold-timestamp list entries, line-leading `#`/`>`
+  escaped), and JSON with exact millisecond starts/ends. Fully
+  transparent text is skipped and counted; `--no-timestamps` drops
+  the markers for a clean reading copy (JSON keeps exact times),
+  and `--title` heads the document. Format from the `-o` extension
+  or `--format`; stdout when no `-o`; atomic writes,
+  scene-overwrite refusal, `--json` summary/error with entry and
+  word counts. No ffmpeg needed to export. New module
+  `reelcrew/transcript.py`; Python API: `export_transcript()`,
+  `build_transcript()`, `format_transcript()`,
+  `infer_transcript_format()`, `TranscriptEntry`,
+  `TranscriptResult`, `TranscriptError`, `TRANSCRIPT_FORMATS`.
+- Tests for derivation (ordering and tie-breaks, overlaps/repeats
+  kept, multiline normalisation, invisible skipping, clamping),
+  all three formats with/without timestamps and titles, format
+  inference, atomic export and previous-file preservation, and CLI
+  JSON/refusals.
+
+## 0.13.0 — 2026-12-25
+
+- Chapter export: `python3 -m reelcrew chapters scene.html`
+  derives chapter markers from the scene's timed `text` elements
+  -- one chapter per title card, starting when that text appears.
+  Formats: `MM:SS Title` lines for a platform description
+  (`H:MM:SS` past an hour, floored to whole seconds), JSON with
+  exact millisecond starts/ends, and ffmetadata (`[CHAPTER]`
+  blocks, `TIMEBASE=1/1000`, titles escaped) to mux real markers
+  into an MP4/MKV. The first chapter is pinned to the scene start
+  so the list covers the whole scene and begins at `00:00`; each
+  chapter ends where the next begins. Same-instant texts collapse
+  to the largest heading, repeated titles and fully transparent
+  text are skipped and counted; `--min-gap` drops chapters too
+  close to the previous kept one (10 matches common platform
+  minimums) and `--start-offset` shifts every marker for a scene
+  inside a longer film. Format from the `-o` extension or
+  `--format`; stdout when no `-o`; atomic writes, scene-overwrite
+  refusal, `--json` summary/error. No ffmpeg needed to export.
+  New module `reelcrew/chapters.py`; Python API:
+  `export_chapters()`, `build_chapters()`, `format_chapters()`,
+  `format_timestamp()`, `infer_chapter_format()`, `Chapter`,
+  `ChapterResult`, `ChapterError`, `CHAPTER_FORMATS`.
+- Tests for derivation (pinning, ordering, heading-wins,
+  duplicate/min-gap drops, offset), all three formats and
+  ffmetadata escaping, format inference, atomic export and
+  previous-file preservation, and CLI JSON/refusals.
+
+## 0.12.0 — 2026-12-24
+
+- Sprite-sheet atlas export: `python3 -m reelcrew spritesheet
+  scene.html -o atlas.png` tiles the sampled frames into one PNG
+  atlas plus an `atlas.json` sidecar mapping each frame rectangle
+  (x, y, width, height) and scene time, for game engines, web
+  animation, and thumbnail strips. Sampling/validation matches the
+  frame-sequence export (fps cap never above the scene's own,
+  per-frame `--width`, `--start`/`--duration` trim, caption
+  burn-in); `--columns` fixes the grid (default near-square),
+  `--padding` adds background-filled gaps against texture bleeding,
+  and the atlas is capped near 64 megapixels with a plain error.
+  Both files land atomically; non-`.png` output and overwriting
+  the scene are refused; `--json` summary/error. No ffmpeg needed.
+  New module `reelcrew/spritesheet.py`; Python API:
+  `export_spritesheet()`, `spritesheet_plan()`, `SpritesheetPlan`,
+  `SpritesheetResult`, `SpritesheetError`, `MAX_ATLAS_PIXELS`.
+- Tests for grid/padding/rect maths, trim and fps cap, bad options,
+  atlas pixels (red first second, green second), sidecar contents,
+  padding fill, determinism, and CLI JSON/refusals.
+
 ## 0.11.0 — 2026-12-24
 
 - Frame-sequence export: `python3 -m reelcrew frames scene.html

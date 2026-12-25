@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|gif|webp|apng|captions|palette|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|captions|chapters|transcript|palette|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from .audio import AudioError, make_audio_track
 from .batch import BatchError, load_batch, render_batch
 from .beats import BeatError, plan_beats
 from .captions import CaptionError, POSITIONS, make_caption_track
+from .chapters import FORMATS as CHAPTER_FORMATS
+from .chapters import ChapterError, export_chapters
 from .check import CheckReport, Issue, check_scene
 from .frames import FramesError, export_frames
 from .gif import DITHERS, GifError, export_gif
@@ -18,11 +20,14 @@ from .palette import FORMATS as PALETTE_FORMATS
 from .palette import PaletteError, export_palette
 from .render import RenderError, render
 from .scene import SceneError, load_scene
+from .spritesheet import SpritesheetError, export_spritesheet
 from .sheet import SheetError, export_sheet, parse_sheet_times
 from .still import StillError, export_still
 from .subtitles import FORMATS as SUBTITLE_FORMATS
 from .subtitles import SubtitleError, export_subtitles
 from .storyboard import StoryboardError, storyboard
+from .transcript import FORMATS as TRANSCRIPT_FORMATS
+from .transcript import TranscriptError, export_transcript
 from .webp import PRESETS, WebpError, export_webp
 from .timeline import TimelineError, load_timeline, render_timeline
 
@@ -195,6 +200,84 @@ def _run_captions(args) -> int:
     return 0
 
 
+def _run_chapters(args) -> int:
+    """Export a scene's timed text as chapter markers."""
+    try:
+        if args.json and not args.output:
+            raise ChapterError(
+                "--json needs an output file (-o PATH); without one "
+                "the chapters themselves go to stdout")
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise ChapterError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = export_chapters(
+            load_scene(args.scene), args.output, format=args.format,
+            min_gap=args.min_gap, start_offset=args.start_offset)
+    except (SceneError, ChapterError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    elif result.output is None:
+        sys.stdout.write(result.content)
+    else:
+        skipped = result.skipped_invisible + result.skipped_duplicate \
+            + result.skipped_too_close
+        note = f", {skipped} candidate(s) skipped" if skipped else ""
+        print(f"wrote {result.output} "
+              f"({result.format}, {len(result.chapters)} chapter(s) "
+              f"from {result.text_elements} text element(s){note}, "
+              f"{result.size_bytes / 1024:.1f} KiB)")
+    return 0
+
+
+def _run_transcript(args) -> int:
+    """Export a scene's timed text as a readable transcript."""
+    try:
+        if args.json and not args.output:
+            raise TranscriptError(
+                "--json needs an output file (-o PATH); without one "
+                "the transcript itself goes to stdout")
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise TranscriptError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = export_transcript(
+            load_scene(args.scene), args.output, format=args.format,
+            timestamps=not args.no_timestamps, title=args.title)
+    except (SceneError, TranscriptError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    elif result.output is None:
+        sys.stdout.write(result.content)
+    else:
+        skipped = (f", {result.skipped_invisible} invisible skipped"
+                   if result.skipped_invisible else "")
+        print(f"wrote {result.output} "
+              f"({result.format}, {len(result.entries)} entry(s) "
+              f"from {result.text_elements} text element(s){skipped}, "
+              f"{result.words} word(s), "
+              f"{result.size_bytes / 1024:.1f} KiB)")
+    return 0
+
+
 def _run_palette(args) -> int:
     """List a scene's colours with contrast against the background."""
     try:
@@ -251,6 +334,41 @@ def _run_frames(args) -> int:
               f"{result.width}x{result.height}, {result.fps:g} fps, "
               f"{result.duration:g}s from {result.start:g}s, "
               f"{result.size_bytes / 1024:.1f} KiB"
+              + _caption_note(result.captions) + ")")
+    return 0
+
+
+def _run_spritesheet(args) -> int:
+    """Export a scene as one PNG sprite-sheet atlas + JSON sidecar."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise SpritesheetError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_spritesheet(
+            load_scene(args.scene), args.output, fps=args.fps,
+            width=args.width, start=args.start, duration=args.duration,
+            columns=args.columns, padding=args.padding,
+            captions=_captions_from_args(args))
+    except (SceneError, CaptionError, SpritesheetError) as exc:
+        if args.json:
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        print(f"wrote {result.output} "
+              f"({result.frames} frames in a {result.columns}x"
+              f"{result.rows} grid, atlas {result.atlas_width}x"
+              f"{result.atlas_height}, frame {result.frame_width}x"
+              f"{result.frame_height}, {result.fps:g} fps, "
+              f"{result.duration:g}s from {result.start:g}s, "
+              f"{result.size_bytes / 1024:.1f} KiB + "
+              f"{result.atlas_json.name}"
               + _caption_note(result.captions) + ")")
     return 0
 
@@ -390,6 +508,38 @@ def main(argv: list[str] | None = None) -> int:
                                "error) as JSON")
     _add_caption_args(p_frames)
 
+    p_sprite = sub.add_parser(
+        "spritesheet",
+        help="export a scene as one PNG sprite-sheet atlas plus a "
+             "JSON sidecar mapping each frame rectangle and time "
+             "(grid columns/padding, trim, caption burn-in; "
+             "no ffmpeg needed)")
+    p_sprite.add_argument("scene", help="scene .html file")
+    p_sprite.add_argument("-o", "--output", required=True,
+                          help="output atlas .png (sidecar .json "
+                               "written beside it)")
+    p_sprite.add_argument("--fps", type=float, default=None, metavar="N",
+                          help="frame-rate cap (default: the scene's "
+                               "own fps; never above it)")
+    p_sprite.add_argument("--width", type=int, default=None, metavar="PX",
+                          help="per-frame width in pixels, aspect "
+                               "ratio kept (default: scene width)")
+    p_sprite.add_argument("--columns", type=int, default=None, metavar="N",
+                          help="grid columns (default: near-square)")
+    p_sprite.add_argument("--padding", type=int, default=0, metavar="PX",
+                          help="gap between tiles in pixels, filled "
+                               "with the scene background (default 0)")
+    p_sprite.add_argument("--start", type=float, default=0.0,
+                          metavar="SECONDS",
+                          help="trim: start this far into the scene")
+    p_sprite.add_argument("--duration", type=float, default=None,
+                          metavar="SECONDS",
+                          help="trim: export only this many seconds")
+    p_sprite.add_argument("--json", action="store_true",
+                          help="print the export summary (or the "
+                               "error) as JSON")
+    _add_caption_args(p_sprite)
+
     p_gif = sub.add_parser(
         "gif",
         help="export a scene as an animated GIF preview "
@@ -519,6 +669,66 @@ def main(argv: list[str] | None = None) -> int:
                             help="print the export summary (or the "
                                  "error) as JSON; needs -o")
 
+
+    p_chapters = sub.add_parser(
+        "chapters",
+        help="export chapter markers derived from a scene's timed "
+             "text (one chapter per title card, first pinned to "
+             "the scene start): MM:SS Title lines for a platform "
+             "description, JSON, or ffmetadata to mux into an "
+             "MP4/MKV; without -o the chapters print to stdout")
+    p_chapters.add_argument("scene", help="scene .html file")
+    p_chapters.add_argument("-o", "--output", default=None,
+                            help="output .txt, .json or .ffmeta "
+                                 "(default: print to stdout)")
+    p_chapters.add_argument("--format", choices=CHAPTER_FORMATS,
+                            default=None,
+                            help="chapter format (default: from "
+                                 "the output extension; text for "
+                                 "stdout)")
+    p_chapters.add_argument("--min-gap", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="drop chapters starting less than "
+                                 "this after the previous kept "
+                                 "chapter (default 0; 10 matches "
+                                 "common platform minimums)")
+    p_chapters.add_argument("--start-offset", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="shift every marker this far "
+                                 "later, for a scene placed inside "
+                                 "a longer film (default 0)")
+    p_chapters.add_argument("--json", action="store_true",
+                            help="print the export summary (or the "
+                                 "error) as JSON; needs -o")
+
+    p_transcript = sub.add_parser(
+        "transcript",
+        help="export a scene's timed text as a readable transcript "
+             "(every visible text element, in appearance order, "
+             "overlaps and repeats kept): [MM:SS]-prefixed text "
+             "paragraphs, Markdown with a heading, or JSON with "
+             "exact millisecond times; without -o the transcript "
+             "prints to stdout")
+    p_transcript.add_argument("scene", help="scene .html file")
+    p_transcript.add_argument("-o", "--output", default=None,
+                              help="output .txt, .md or .json "
+                                   "(default: print to stdout)")
+    p_transcript.add_argument("--format", choices=TRANSCRIPT_FORMATS,
+                              default=None,
+                              help="transcript format (default: "
+                                   "from the output extension; "
+                                   "text for stdout)")
+    p_transcript.add_argument("--no-timestamps", action="store_true",
+                              help="drop the [MM:SS] markers for a "
+                                   "clean reading copy (JSON keeps "
+                                   "exact millisecond times)")
+    p_transcript.add_argument("--title", default=None, metavar="TEXT",
+                              help="heading for the transcript "
+                                   "(Markdown default: Transcript)")
+    p_transcript.add_argument("--json", action="store_true",
+                              help="print the export summary (or "
+                                   "the error) as JSON; needs -o")
+
     p_palette = sub.add_parser(
         "palette",
         help="list a scene's colours (background first, then by "
@@ -583,8 +793,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "frames":
         return _run_frames(args)
+    if args.command == "spritesheet":
+        return _run_spritesheet(args)
     if args.command == "captions":
         return _run_captions(args)
+    if args.command == "chapters":
+        return _run_chapters(args)
+    if args.command == "transcript":
+        return _run_transcript(args)
     if args.command == "palette":
         return _run_palette(args)
     if args.command == "batch":
