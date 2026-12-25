@@ -274,7 +274,7 @@ class CliTests(unittest.TestCase):
         self.assertGreater(out2.stat().st_size, 0)
 
     def test_version_bumped(self):
-        self.assertEqual(__version__, "0.15.0")
+        self.assertEqual(__version__, "0.16.0")
 
 
 if __name__ == "__main__":

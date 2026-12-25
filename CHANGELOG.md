@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.16.0 — 2026-12-25
+
+- Animated AVIF export: `python3 -m reelcrew avif scene.html -o
+  preview.avif` exports a scene as an animated AVIF (AV1 in an
+  image container) -- the smallest inline preview, true colour,
+  playing in modern browsers like a GIF/WebP. Defaults match
+  WebP's (fps capped at 24, width at 960, aspect ratio kept, never
+  above the scene's own fps); `--crf` 0-63 (default 32, lower is
+  sharper, 0 is lossless, constant quality via `-b:v 0`), `--speed`
+  0-8 (default 6, libaom `cpu-used`: higher is faster and a little
+  larger), full-chroma `yuv444p` so flat colour and text edges
+  stay crisp and odd sizes stay legal, `--loop` (0 = forever, N =
+  N extra plays), `--start`/`--duration` trim, caption burn-in,
+  `--json` summary/error, atomic writes and scene-overwrite
+  refusal. New module `reelcrew/avif.py`; Python API:
+  `export_avif()`, `avif_plan()`, `build_avif_command()`,
+  `AvifPlan`, `AvifResult`, `AvifError`.
+- Tests for plan defaults/caps, fps/width/trim handling, quality
+  and speed extremes, validation and previous-file preservation,
+  command shape (constant-quality flags, full chroma, loop), real
+  AVIF brand/dimensions/frame count via ffprobe, odd-size lossless
+  encode, caption burn-in, and CLI text/JSON/refusals.
+
 ## 0.15.0 — 2026-12-25
 
 - Shot-list export: `python3 -m reelcrew shotlist scene.html`

@@ -2,6 +2,8 @@
 
 from .apng import (ApngError, ApngPlan, ApngResult,
                    build_apng_command, export_apng, apng_plan)
+from .avif import (AvifError, AvifPlan, AvifResult,
+                   build_avif_command, export_avif, avif_plan)
 from .audio import (AudioError, AudioTrack, audio_filter,
                     audio_input_args, make_audio_track, parse_audio,
                     validate_audio)
@@ -60,7 +62,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.15.0"
+__version__ = "0.16.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -91,6 +93,8 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "build_webp_command", "export_webp", "WEBP_PRESETS",
            "ApngError", "ApngPlan", "ApngResult", "apng_plan",
            "build_apng_command", "export_apng",
+           "AvifError", "AvifPlan", "AvifResult", "avif_plan",
+           "build_avif_command", "export_avif",
            "SubtitleError", "SubtitleResult", "SUBTITLE_FORMATS",
            "build_subtitle_cues", "export_subtitles",
            "format_subtitles", "infer_subtitle_format",

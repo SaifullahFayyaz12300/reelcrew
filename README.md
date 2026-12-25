@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.15.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.16.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -24,10 +24,10 @@ landings for films cut to music, checks scenes for likely mistakes,
 exports a storyboard contact sheet and a frame-exact contact
 sheet of chosen moments, exports a single-frame still
 (poster/thumbnail), exports a numbered PNG frame sequence (zip or
-folder, with a manifest), exports animated GIF, WebP and APNG previews
+folder, with a manifest), exports animated GIF, WebP, APNG and AVIF previews
 of a scene, and
 renders many scenes to many MP4s in one validated batch. Python
-standard library only, plus `ffmpeg` for H.264, GIF, WebP and APNG
+standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG and AVIF
 encoding. No
 installs, no account, no network.
 
@@ -45,6 +45,8 @@ python3 -m reelcrew webp examples/hello.html -o hello.webp
 python3 -m reelcrew webp examples/hello.html -o hello.webp --lossless --captions subs.srt
 python3 -m reelcrew apng examples/hello.html -o hello.apng
 python3 -m reelcrew apng examples/hello.html -o hello.apng --width 480 --fps 12 --compression 9
+python3 -m reelcrew avif examples/hello.html -o hello.avif
+python3 -m reelcrew avif examples/hello.html -o hello.avif --width 480 --fps 12 --crf 24 --json
 python3 -m reelcrew frames examples/hello.html -o frames.zip
 python3 -m reelcrew frames examples/hello.html -o frames --fps 12 --width 480 --json
 python3 -m reelcrew spritesheet examples/hello.html -o atlas.png --fps 12 --width 320
@@ -341,6 +343,51 @@ python3 -m reelcrew apng scene.html -o clip.apng --captions subs.srt
   only on success, so a failed export never clobbers a previous
   APNG. Python API: `export_apng()`, `apng_plan()`,
   `build_apng_command()`, `ApngPlan`, `ApngResult`, `ApngError`.
+
+## Animated AVIF export
+
+`python3 -m reelcrew avif scene.html -o preview.avif` exports one
+scene as an animated AVIF -- AV1 compression in an image container,
+so it plays in modern browsers like a GIF or WebP but typically far
+smaller than either at the same quality, with true colour instead
+of a 256-colour palette. The trade-off is encode time: AV1 is slow
+to encode, which is why `--speed` exists. Frames come from the
+same rasterizer as the MP4 render, encoded with ffmpeg's
+`libaom-av1` at full-chroma 4:4:4, so flat colour and text edges
+stay crisp (and odd output sizes stay legal).
+
+```sh
+python3 -m reelcrew avif scene.html -o preview.avif
+python3 -m reelcrew avif scene.html -o preview.avif --width 480 --fps 12 --crf 24
+python3 -m reelcrew avif scene.html -o clip.avif --start 1.5 --duration 2 --loop 3
+python3 -m reelcrew avif scene.html -o clip.avif --captions subs.srt --json
+```
+
+- Defaults match WebP's, because AVIF compresses so well: `--fps`
+  is a cap (default 24, never above the scene's own fps -- no
+  invented frames) and `--width` defaults to the scene width
+  capped at 960px, aspect ratio kept. An explicit width (16-1920)
+  may upscale.
+- `--crf N` is the constant-quality target, 0-63 (default 32):
+  lower is sharper and larger, and 0 is lossless. `--speed N` is
+  the encode speed, 0-8 (default 6): higher is faster and a little
+  larger, lower squeezes harder and is much slower.
+- `--loop N` means the same as in the other preview exports: `0`
+  (the default) loops forever and `N` loops N more times after the
+  first play. `--start SECONDS` / `--duration SECONDS` trim a
+  window out of the scene; the window must fit inside the scene.
+- `--captions subs.srt` (plus the usual caption options) burns each
+  frame's cue into the animation exactly as the MP4 does; captions
+  timed past the scene end are an error. `--json` prints the export
+  summary (or the error) as JSON.
+- Everything is validated before any output is written -- bad fps,
+  width, loop, crf, speed, or a trim window running past the scene
+  end, or an AVIF over 3600 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous AVIF, and the scene file itself is never overwritten.
+  Python API: `export_avif()`, `avif_plan()`,
+  `build_avif_command()`, `AvifPlan`, `AvifResult`, `AvifError`.
 
 ## Frame-sequence export
 
@@ -870,8 +917,9 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng` require
-  `ffmpeg` (WebP also needs its libwebp encoder);
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif` require
+  `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
+  libaom-av1 encoder);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
   `captions`, `chapters`, `transcript`, `shotlist`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no

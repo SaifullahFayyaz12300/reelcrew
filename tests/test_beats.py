@@ -326,7 +326,7 @@ class BeatsCliTests(unittest.TestCase):
         self.assertIn("bpm must be > 0", err)
 
     def test_version_still_0_3_0(self):
-        self.assertEqual(__version__, "0.15.0")
+        self.assertEqual(__version__, "0.16.0")
 
 
 if __name__ == "__main__":

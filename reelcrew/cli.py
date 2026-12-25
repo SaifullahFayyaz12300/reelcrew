@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|captions|chapters|transcript|shotlist|palette|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|captions|chapters|transcript|shotlist|palette|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import json
 import sys
 
 from .apng import ApngError, export_apng
+from .avif import AvifError, export_avif
 from .audio import AudioError, make_audio_track
 from .batch import BatchError, load_batch, render_batch
 from .beats import BeatError, plan_beats
@@ -414,6 +415,45 @@ def _run_spritesheet(args) -> int:
     return 0
 
 
+def _run_avif(args) -> int:
+    """Export a scene as an animated AVIF preview."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise AvifError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_avif(
+            load_scene(args.scene), args.output, fps=args.fps,
+            width=args.width, loop=args.loop, crf=args.crf,
+            speed=args.speed, start=args.start,
+            duration=args.duration,
+            captions=_captions_from_args(args))
+    except (SceneError, CaptionError, AvifError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        loop_note = ("loops forever" if result.loop == 0
+                     else f"loops {result.loop} time(s)")
+        crf_note = ("lossless" if result.crf == 0
+                    else f"crf {result.crf}")
+        print(f"wrote {result.output} "
+              f"({result.width}x{result.height} AVIF, "
+              f"{result.fps:g} fps, {result.frames} frames, "
+              f"{result.duration:g}s, {loop_note}, {crf_note}, "
+              f"speed {result.speed}, "
+              f"{result.size_bytes / 1024:.1f} KiB"
+              + _caption_note(result.captions) + ")")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="reelcrew",
@@ -676,6 +716,43 @@ def main(argv: list[str] | None = None) -> int:
                         help="trim: export only this many seconds")
     _add_caption_args(p_apng)
 
+    p_avif = sub.add_parser(
+        "avif",
+        help="export a scene as an animated AVIF preview "
+             "(AV1 in an image container: the smallest inline "
+             "preview, true colour; fps capped at 24 and width "
+             "at 960 by default, optional caption burn-in)")
+    p_avif.add_argument("scene", help="scene .html file")
+    p_avif.add_argument("-o", "--output", required=True,
+                        help="output .avif")
+    p_avif.add_argument("--fps", type=float, default=None, metavar="N",
+                        help="frame-rate cap (default 24; never above "
+                             "the scene's own fps)")
+    p_avif.add_argument("--width", type=int, default=None, metavar="PX",
+                        help="output width in pixels, aspect ratio "
+                             "kept (default: scene width, capped at 960)")
+    p_avif.add_argument("--loop", type=int, default=0, metavar="N",
+                        help="loop count (default 0 = loop forever; "
+                             "N loops N more times after the first play)")
+    p_avif.add_argument("--crf", type=int, default=32, metavar="N",
+                        help="constant quality 0-63 (default 32; "
+                             "lower is sharper and larger, 0 is "
+                             "lossless)")
+    p_avif.add_argument("--speed", type=int, default=6, metavar="N",
+                        help="encode speed 0-8 (default 6; higher "
+                             "is faster and a little larger, lower "
+                             "squeezes harder and is much slower)")
+    p_avif.add_argument("--start", type=float, default=0.0,
+                        metavar="SECONDS",
+                        help="trim: start this far into the scene")
+    p_avif.add_argument("--duration", type=float, default=None,
+                        metavar="SECONDS",
+                        help="trim: export only this many seconds")
+    p_avif.add_argument("--json", action="store_true",
+                        help="print the export summary (or the "
+                             "error) as JSON")
+    _add_caption_args(p_avif)
+
 
     p_captions = sub.add_parser(
         "captions",
@@ -862,6 +939,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "frames":
         return _run_frames(args)
+    if args.command == "avif":
+        return _run_avif(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":
