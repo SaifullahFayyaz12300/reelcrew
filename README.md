@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.19.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.20.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -29,12 +29,14 @@ of a scene, exports a scene as a WebM film (VP9 video with
 optional Opus audio, for embedding in a web page), exports a
 scene as a ProRes MOV editing film (frame-exact intermediate
 for DaVinci Resolve / Premiere Pro / Final Cut, with optional
-PCM audio), exports an
+PCM audio), exports the scene's fitted soundtrack on its own
+(WAV/FLAC/MP3, or exact-length silence as a sync placeholder),
+exports an
 animated SVG (scalable vector preview,
 or a static vector poster of one instant), and
 renders many scenes to many MP4s in one validated batch. Python
 standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG, AVIF,
-WebM and ProRes MOV encoding. No
+WebM, ProRes MOV and soundtrack encoding. No
 installs, no account, no network.
 
 ```sh
@@ -57,6 +59,8 @@ python3 -m reelcrew webm examples/hello.html -o hello.webm
 python3 -m reelcrew webm examples/hello.html -o hello.webm --audio music.mp3 --crf 24 --json
 python3 -m reelcrew mov examples/hello.html -o hello.mov
 python3 -m reelcrew mov examples/hello.html -o hello.mov --profile 4444 --audio music.mp3 --json
+python3 -m reelcrew soundtrack examples/hello.html -o hello.wav --audio music.mp3 --audio-fade-out 1
+python3 -m reelcrew soundtrack examples/hello.html -o hello.flac --bit-depth 24 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -506,6 +510,58 @@ python3 -m reelcrew mov scene.html -o film.mov --audio music.mp3 --captions subs
   Python API: `export_mov()`, `mov_plan()`,
   `build_mov_command()`, `MovPlan`, `MovResult`, `MovError`,
   `MOV_PROFILES`.
+
+## Soundtrack export
+
+`python3 -m reelcrew soundtrack scene.html -o film.wav --audio
+music.mp3` exports the scene's fitted soundtrack on its own --
+the exact music/voice bed as it sits under the film, already
+trimmed, padded with silence (or looped), volume-adjusted and
+faded to the scene's length, for an editor, a podcast cut, a
+loudness check or a separate upload. With no `--audio` it
+exports digital silence of exactly the scene's length: a sync
+placeholder an editor can lay under the picture and replace,
+aligned from sample zero.
+
+```sh
+python3 -m reelcrew soundtrack scene.html -o film.wav --audio music.mp3
+python3 -m reelcrew soundtrack scene.html -o film.flac --audio music.mp3 --bit-depth 24 --title "Main Theme"
+python3 -m reelcrew soundtrack scene.html -o film.mp3 --audio voice.wav --channels 1 --bitrate 128
+python3 -m reelcrew soundtrack scene.html -o silence.wav
+```
+
+- The format comes from the output extension: `.wav`
+  (uncompressed PCM, the editing/mastering standard), `.flac`
+  (lossless, roughly half the size) or `.mp3` (small lossy file
+  for sharing). `--format` may name it explicitly but must
+  agree with the extension, so a file never lies about what it
+  contains.
+- `--bit-depth 16|24` (default 16) belongs to WAV/FLAC and
+  `--bitrate KBPS` (32-320, default 192) to MP3; giving one to
+  the wrong format is an error, never silently ignored.
+  `--sample-rate HZ` defaults to 48000, the video standard
+  (8000-192000 from the usual rates; MP3 at most 48000), and
+  `--channels 1|2` defaults to stereo -- mono suits a voice
+  track. `--title TEXT` is stored as file metadata.
+- `--audio music.mp3` takes the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options, fitted to
+  the exported window exactly as in the MP4; `--start SECONDS`
+  / `--duration SECONDS` trim a window out of the scene, and
+  the soundtrack spans that window sample-exactly. `--json`
+  prints the export summary (or the error) as JSON.
+- Everything is validated before any output is written -- bad
+  format, sample rate, channels, depth/bitrate combination, a
+  trim window running past the scene end, fades longer than
+  the window, or a soundtrack over an hour -- with a plain
+  error and no partial file. The encode goes to a temporary
+  file moved into place only on success, so a failed export
+  never clobbers a previous soundtrack, the source audio file,
+  or the scene file itself. Python API: `export_soundtrack()`,
+  `soundtrack_plan()`, `build_soundtrack_command()`,
+  `infer_soundtrack_format()`, `SoundtrackPlan`,
+  `SoundtrackResult`, `SoundtrackError`, `SOUNDTRACK_FORMATS`,
+  `SOUNDTRACK_SAMPLE_RATES`.
+
 
 ## Animated SVG export
 
@@ -1079,10 +1135,11 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
-  for audio, MOV its prores_ks encoder);
+  for audio, MOV its prores_ks encoder, soundtrack MP3 its
+  libmp3lame encoder);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
   `captions`, `chapters`, `transcript`, `shotlist`, `svg`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no

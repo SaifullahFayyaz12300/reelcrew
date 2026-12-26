@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.20.0 — 2026-12-26
+
+- Soundtrack export: `python3 -m reelcrew soundtrack
+  scene.html -o film.wav --audio music.mp3` exports a scene's
+  fitted soundtrack on its own -- the exact music/voice bed as
+  it sits under the film (trimmed, padded with silence or
+  looped, volume and fades applied, fitted to the scene or a
+  `--start`/`--duration` trim window sample-exactly), for an
+  editor, podcast cut, loudness check or separate upload.
+  Format from the output extension (`.wav` uncompressed PCM,
+  `.flac` lossless, `.mp3` lossy; `--format` must agree with
+  it), `--bit-depth` 16 (default)/24 for WAV/FLAC, `--bitrate`
+  32-320 kbit/s (default 192) for MP3 -- each an error for the
+  wrong format, never silently ignored -- `--sample-rate`
+  (default 48000, MP3 at most 48000), `--channels` 1/2
+  (default stereo), `--title` metadata, `--json`
+  summary/error, atomic writes, and scene/source-audio
+  overwrite refusal. With no `--audio` the export is digital
+  silence of exactly the scene's length, a sync placeholder
+  aligned from sample zero. New module
+  `reelcrew/soundtrack.py`; Python API:
+  `export_soundtrack()`, `soundtrack_plan()`,
+  `build_soundtrack_command()`, `infer_soundtrack_format()`,
+  `SoundtrackPlan`, `SoundtrackResult`, `SoundtrackError`,
+  `SOUNDTRACK_FORMATS`, `SOUNDTRACK_SAMPLE_RATES`.
+- Tests for plan defaults per format, trim windows and sample
+  counts, format inference, validation (rates, channels,
+  depth/bitrate combinations, MP3 rate ceiling, fades vs
+  window), command shape (silence vs fitted audio, FLAC
+  24-bit), real WAV sample-exactness and padded-silence tail,
+  real FLAC 24-bit and MP3 encodes via ffprobe, title
+  metadata, format/extension mismatch, previous-file and
+  source-audio preservation, and CLI text/JSON/refusals.
+
 ## 0.19.0 — 2026-12-26
 
 - ProRes MOV editing export: `python3 -m reelcrew mov

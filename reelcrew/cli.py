@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -36,6 +36,8 @@ from .webp import PRESETS, WebpError, export_webp
 from .mov import PROFILES as MOV_PROFILES
 from .mov import MovError, export_mov
 from .webm import WebmError, export_webm
+from .soundtrack import FORMATS as SOUNDTRACK_FORMATS
+from .soundtrack import SoundtrackError, export_soundtrack
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -532,6 +534,46 @@ def _run_mov(args) -> int:
               + _caption_note(result.captions) + ")")
     return 0
 
+def _run_soundtrack(args) -> int:
+    """Export a scene's fitted soundtrack (WAV/FLAC/MP3, or silence)."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise SoundtrackError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_soundtrack(
+            load_scene(args.scene), args.output, format=args.format,
+            start=args.start, duration=args.duration,
+            audio=_audio_from_args(args),
+            sample_rate=args.sample_rate, channels=args.channels,
+            bit_depth=args.bit_depth, bitrate=args.bitrate,
+            title=args.title)
+    except (SceneError, AudioError, SoundtrackError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        depth_note = (f"{result.bit_depth}-bit"
+                      if result.bit_depth is not None
+                      else f"{result.bitrate} kbit/s")
+        print(f"wrote {result.output} "
+              f"({result.format.upper()} soundtrack, "
+              f"{result.duration:g}s, {result.sample_rate} Hz, "
+              f"{result.channels} channel(s), {depth_note}, "
+              f"{result.size_bytes / 1024:.1f} KiB"
+              + (_audio_note(result.audio)
+                 if result.audio is not None else ", silence")
+              + ")")
+    return 0
+
+
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
     try:
@@ -953,6 +995,50 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_mov)
     _add_caption_args(p_mov)
 
+    p_soundtrack = sub.add_parser(
+        "soundtrack",
+        help="export a scene's fitted soundtrack on its own "
+             "(WAV/FLAC/MP3 by output extension; the --audio track "
+             "trimmed/padded/looped, volume and fades applied, to "
+             "exactly the scene length -- or silence of that "
+             "length with no --audio, as a sync placeholder)")
+    p_soundtrack.add_argument("scene", help="scene .html file")
+    p_soundtrack.add_argument("-o", "--output", required=True,
+                              help="output .wav, .flac or .mp3")
+    p_soundtrack.add_argument("--format", choices=SOUNDTRACK_FORMATS,
+                              default=None,
+                              help="soundtrack format (default: from "
+                                   "the output extension; must "
+                                   "agree with it)")
+    p_soundtrack.add_argument("--sample-rate", type=int, default=48000,
+                              metavar="HZ",
+                              help="sample rate (default 48000, the "
+                                   "video standard; MP3 at most "
+                                   "48000)")
+    p_soundtrack.add_argument("--channels", type=int, default=2,
+                              metavar="N",
+                              help="1 = mono, 2 = stereo (default)")
+    p_soundtrack.add_argument("--bit-depth", type=int, default=None,
+                              metavar="N",
+                              help="16 (default) or 24; wav/flac only")
+    p_soundtrack.add_argument("--bitrate", type=int, default=None,
+                              metavar="KBPS",
+                              help="MP3 bitrate 32-320 kbit/s "
+                                   "(default 192; mp3 only)")
+    p_soundtrack.add_argument("--title", default=None, metavar="TEXT",
+                              help="title stored as file metadata")
+    p_soundtrack.add_argument("--start", type=float, default=0.0,
+                              metavar="SECONDS",
+                              help="trim: start this far into the scene")
+    p_soundtrack.add_argument("--duration", type=float, default=None,
+                              metavar="SECONDS",
+                              help="trim: export only this many seconds")
+    p_soundtrack.add_argument("--json", action="store_true",
+                              help="print the export summary (or the "
+                                   "error) as JSON")
+    _add_audio_args(p_soundtrack)
+
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1178,6 +1264,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_webm(args)
     if args.command == "mov":
         return _run_mov(args)
+    if args.command == "soundtrack":
+        return _run_soundtrack(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

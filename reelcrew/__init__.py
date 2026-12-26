@@ -57,6 +57,12 @@ from .webp import (PRESETS as WEBP_PRESETS, WebpError, WebpPlan, WebpResult,
                    build_webp_command, export_webp, webp_plan)
 from .mov import (PROFILES as MOV_PROFILES, MovError, MovPlan,
                   MovResult, build_mov_command, export_mov, mov_plan)
+from .soundtrack import (FORMATS as SOUNDTRACK_FORMATS,
+                         SAMPLE_RATES as SOUNDTRACK_SAMPLE_RATES,
+                         SoundtrackError, SoundtrackPlan,
+                         SoundtrackResult, build_soundtrack_command,
+                         export_soundtrack, infer_soundtrack_format,
+                         soundtrack_plan)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -68,7 +74,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.19.0"
+__version__ = "0.20.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -128,4 +134,8 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "build_webm_command", "export_webm",
            "MovError", "MovPlan", "MovResult", "mov_plan",
            "build_mov_command", "export_mov", "MOV_PROFILES",
+           "SoundtrackError", "SoundtrackPlan", "SoundtrackResult",
+           "soundtrack_plan", "build_soundtrack_command",
+           "export_soundtrack", "infer_soundtrack_format",
+           "SOUNDTRACK_FORMATS", "SOUNDTRACK_SAMPLE_RATES",
            "__version__"]
