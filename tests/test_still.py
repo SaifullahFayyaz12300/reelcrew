@@ -264,7 +264,7 @@ class CliTests(unittest.TestCase):
             self.assertFalse(out.exists())
 
     def test_version_unchanged_in_this_batch(self):
-        self.assertEqual(__version__, "0.16.0")
+        self.assertEqual(__version__, "0.18.0")
 
 
 if __name__ == "__main__":

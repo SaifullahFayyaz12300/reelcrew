@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.18.0 — 2026-12-26
+
+- WebM film export: `python3 -m reelcrew webm scene.html -o
+  film.webm` exports a scene as a WebM film (VP9 video in the
+  open web-native container) -- plays directly in browsers and
+  typically smaller than the MP4 at the same quality, for
+  embedding a scene in a page. A film, not a looping preview:
+  scene fps and size by default (`--fps` cap never above the
+  scene's own rate, `--width` 16-3840 may upscale, dimensions
+  rounded down to even for `yuv420p`), `--crf` 0-63 (default 31,
+  constant quality via `-b:v 0`), `--lossless` for exact pixels
+  (not combinable with `--crf`), `--speed` 0-8 (default 4,
+  libvpx `cpu-used`), `--start`/`--duration` trim, one audio
+  track muxed as Opus (`--audio` plus volume/fades/loop,
+  `--audio-bitrate` 32-320 kbit/s, fitted to the exported
+  window as in the MP4), caption burn-in, `--json`
+  summary/error, atomic writes and scene-overwrite refusal. New
+  module `reelcrew/webm.py`; Python API: `export_webm()`,
+  `webm_plan()`, `build_webm_command()`, `WebmPlan`,
+  `WebmResult`, `WebmError`.
+- Tests for plan defaults (no preview caps), fps/width/trim
+  handling and even dimensions, quality/speed/lossless,
+  validation and previous-file preservation, command shape
+  (constant-quality flags, silent vs Opus audio), real WebM
+  container/dimensions/frame count and Opus stream via ffprobe,
+  caption burn-in, and CLI text/JSON/refusals.
+
+## 0.17.0 — 2026-12-26
+
+- Animated SVG export: `python3 -m reelcrew svg scene.html -o
+  preview.svg` exports a scene as an animated SVG -- shapes and
+  real text instead of pixels, sharp at any size, playing inline
+  in a browser or README with no JavaScript and no ffmpeg. Each
+  element carries SMIL animations for its timed window (hard cuts
+  as 1ms ramps), linear `data-fade` ramps (finely sampled when
+  the two ramps overlap), and motion to `data-x2`/`data-y2` with
+  the scene easings reproduced exactly as SMIL splines. Text is
+  system sans-serif anchored like the rasterizer and stretched
+  with `textLength` to the bitmap renderer's exact width;
+  explicit line breaks stack. `--width` scales the display size
+  (viewBox stays native), `--loop` matches the other previews
+  (0 = forever, N = N extra plays then freeze on the last
+  frame), `--at SECONDS` exports a static vector poster of one
+  instant, `--transparent` omits the background, `--title` sets
+  the accessible title; stdout when no `-o`, `--json`
+  summary/error, atomic writes and scene-overwrite refusal. A
+  viewer without SMIL still shows the first frame. New module
+  `reelcrew/svg.py`; Python API: `export_svg()`, `build_svg()`,
+  `svg_plan()`, `SvgPlan`, `SvgResult`, `SvgError`.
+- Tests for root/background/order, width scaling, transparency,
+  title escaping, invisible skipping, window cuts, fade ramps
+  (including overlapping), finite-loop freeze, exact easing
+  splines, motion hold outside the window, text anchoring/width/
+  multiline, static snapshots, validation, atomic export and
+  previous-file preservation, and CLI stdout/JSON/refusals.
+
 ## 0.16.0 — 2026-12-25
 
 - Animated AVIF export: `python3 -m reelcrew avif scene.html -o

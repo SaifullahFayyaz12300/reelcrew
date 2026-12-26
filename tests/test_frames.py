@@ -299,7 +299,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(summary["frames"], 24)  # 3s at 8 fps
 
     def test_version(self):
-        self.assertEqual(__version__, "0.16.0")
+        self.assertEqual(__version__, "0.18.0")
 
 
 if __name__ == "__main__":

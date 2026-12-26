@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|captions|chapters|transcript|shotlist|palette|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -26,12 +26,14 @@ from .shotlist import ShotlistError, export_shotlist
 from .spritesheet import SpritesheetError, export_spritesheet
 from .sheet import SheetError, export_sheet, parse_sheet_times
 from .still import StillError, export_still
+from .svg import SvgError, export_svg
 from .subtitles import FORMATS as SUBTITLE_FORMATS
 from .subtitles import SubtitleError, export_subtitles
 from .storyboard import StoryboardError, storyboard
 from .transcript import FORMATS as TRANSCRIPT_FORMATS
 from .transcript import TranscriptError, export_transcript
 from .webp import PRESETS, WebpError, export_webp
+from .webm import WebmError, export_webm
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -454,6 +456,90 @@ def _run_avif(args) -> int:
     return 0
 
 
+
+def _run_webm(args) -> int:
+    """Export a scene as a WebM film (VP9, optional Opus audio)."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise WebmError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_webm(
+            load_scene(args.scene), args.output, fps=args.fps,
+            width=args.width, crf=args.crf, lossless=args.lossless,
+            speed=args.speed, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            audio_bitrate=args.audio_bitrate,
+            captions=_captions_from_args(args))
+    except (SceneError, AudioError, CaptionError, WebmError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        quality_note = ("lossless" if result.lossless
+                        else f"crf {result.crf}")
+        print(f"wrote {result.output} "
+              f"({result.width}x{result.height} WebM (VP9), "
+              f"{result.fps:g} fps, {result.frames} frames, "
+              f"{result.duration:g}s, {quality_note}, "
+              f"speed {result.speed}, "
+              f"{result.size_bytes / 1024:.1f} KiB"
+              + _audio_note(result.audio)
+              + _caption_note(result.captions) + ")")
+    return 0
+
+def _run_svg(args) -> int:
+    """Export a scene as an animated (or static --at) SVG."""
+    try:
+        if args.json and not args.output:
+            raise SvgError(
+                "--json needs an output file (-o PATH); without one "
+                "the SVG itself goes to stdout")
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise SvgError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = export_svg(
+            load_scene(args.scene), args.output, width=args.width,
+            loop=args.loop, at=args.at, transparent=args.transparent,
+            title=args.title)
+    except (SceneError, SvgError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    elif result.output is None:
+        sys.stdout.write(result.content)
+    else:
+        skipped = (f", {result.skipped_invisible} invisible skipped"
+                   if result.skipped_invisible else "")
+        if result.animated:
+            note = ("loops forever" if result.loop == 0
+                    else f"loops {result.loop} time(s)")
+            note = f"animated, {result.duration:g}s, {note}"
+        else:
+            note = f"static frame at {result.at:g}s"
+        print(f"wrote {result.output} "
+              f"({result.width}x{result.height} SVG, {note}, "
+              f"{result.elements} element(s){skipped}, "
+              f"{result.size_bytes / 1024:.1f} KiB)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="reelcrew",
@@ -754,6 +840,47 @@ def main(argv: list[str] | None = None) -> int:
     _add_caption_args(p_avif)
 
 
+
+    p_webm = sub.add_parser(
+        "webm",
+        help="export a scene as a WebM film (VP9 video, plays "
+             "directly in browsers; scene fps and size by default, "
+             "optional Opus audio track and caption burn-in)")
+    p_webm.add_argument("scene", help="scene .html file")
+    p_webm.add_argument("-o", "--output", required=True,
+                        help="output .webm")
+    p_webm.add_argument("--fps", type=float, default=None, metavar="N",
+                        help="frame-rate cap (default: the scene's "
+                             "own fps; never above it)")
+    p_webm.add_argument("--width", type=int, default=None, metavar="PX",
+                        help="output width in pixels, aspect ratio "
+                             "kept and rounded down to even "
+                             "(default: the scene width; may upscale)")
+    p_webm.add_argument("--crf", type=int, default=None, metavar="N",
+                        help="constant quality 0-63 (default 31; "
+                             "lower is sharper and larger)")
+    p_webm.add_argument("--lossless", action="store_true",
+                        help="lossless encoding: every pixel exact "
+                             "(cannot combine with --crf)")
+    p_webm.add_argument("--speed", type=int, default=4, metavar="N",
+                        help="encode speed 0-8 (default 4; higher "
+                             "is faster and a little larger)")
+    p_webm.add_argument("--start", type=float, default=0.0,
+                        metavar="SECONDS",
+                        help="trim: start this far into the scene")
+    p_webm.add_argument("--duration", type=float, default=None,
+                        metavar="SECONDS",
+                        help="trim: export only this many seconds")
+    p_webm.add_argument("--audio-bitrate", type=int, default=128,
+                        metavar="KBPS",
+                        help="Opus audio bitrate 32-320 kbit/s "
+                             "(default 128; only with --audio)")
+    p_webm.add_argument("--json", action="store_true",
+                        help="print the export summary (or the "
+                             "error) as JSON")
+    _add_audio_args(p_webm)
+    _add_caption_args(p_webm)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -875,6 +1002,40 @@ def main(argv: list[str] | None = None) -> int:
                             help="print the export summary (or the "
                                  "error) as JSON; needs -o")
 
+
+    p_svg = sub.add_parser(
+        "svg",
+        help="export a scene as an animated SVG (scalable vector "
+             "preview with SMIL timing, motion and fades; no "
+             "JavaScript, no ffmpeg; --at exports a static vector "
+             "poster of one instant; without -o the SVG prints "
+             "to stdout)")
+    p_svg.add_argument("scene", help="scene .html file")
+    p_svg.add_argument("-o", "--output", default=None,
+                       help="output .svg (default: print to stdout)")
+    p_svg.add_argument("--width", type=int, default=None, metavar="PX",
+                       help="output width in pixels, aspect ratio "
+                            "kept (default: the scene width; the "
+                            "viewBox stays native so it scales)")
+    p_svg.add_argument("--loop", type=int, default=0, metavar="N",
+                       help="loop count (default 0 = loop forever; "
+                            "N loops N more times after the first "
+                            "play, then freezes on the last frame)")
+    p_svg.add_argument("--at", type=float, default=None,
+                       metavar="SECONDS",
+                       help="export a static snapshot of this "
+                            "instant instead of an animation "
+                            "(0 <= seconds < duration)")
+    p_svg.add_argument("--transparent", action="store_true",
+                       help="omit the background rect, for "
+                            "compositing over a page")
+    p_svg.add_argument("--title", default=None, metavar="TEXT",
+                       help="accessible title for the SVG "
+                            "(default: reelcrew scene)")
+    p_svg.add_argument("--json", action="store_true",
+                       help="print the export summary (or the "
+                            "error) as JSON; needs -o")
+
     p_palette = sub.add_parser(
         "palette",
         help="list a scene's colours (background first, then by "
@@ -941,6 +1102,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_frames(args)
     if args.command == "avif":
         return _run_avif(args)
+    if args.command == "webm":
+        return _run_webm(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":
@@ -951,6 +1114,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_transcript(args)
     if args.command == "shotlist":
         return _run_shotlist(args)
+    if args.command == "svg":
+        return _run_svg(args)
     if args.command == "palette":
         return _run_palette(args)
     if args.command == "batch":

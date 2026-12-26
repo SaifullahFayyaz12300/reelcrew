@@ -47,12 +47,16 @@ from .still import (StillError, StillPlan, StillResult, export_still,
                     scale_frame, still_plan, still_png)
 from .storyboard import (StoryboardError, StoryboardResult, sample_times,
                          storyboard)
+from .svg import (SvgError, SvgPlan, SvgResult, build_svg,
+                  export_svg, svg_plan)
 from .subtitles import (FORMATS as SUBTITLE_FORMATS, SubtitleError,
                         SubtitleResult, build_subtitle_cues,
                         export_subtitles, format_subtitles,
                         infer_subtitle_format)
 from .webp import (PRESETS as WEBP_PRESETS, WebpError, WebpPlan, WebpResult,
                    build_webp_command, export_webp, webp_plan)
+from .webm import (WebmError, WebmPlan, WebmResult,
+                   build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
                          TranscriptEntry, TranscriptError,
                          TranscriptResult, build_transcript,
@@ -62,7 +66,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.16.0"
+__version__ = "0.18.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -116,4 +120,8 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "Shot", "ShotlistError", "ShotlistResult",
            "SHOTLIST_FORMATS", "build_shotlist", "export_shotlist",
            "format_shotlist", "infer_shotlist_format",
+           "SvgError", "SvgPlan", "SvgResult", "svg_plan",
+           "build_svg", "export_svg",
+           "WebmError", "WebmPlan", "WebmResult", "webm_plan",
+           "build_webm_command", "export_webm",
            "__version__"]

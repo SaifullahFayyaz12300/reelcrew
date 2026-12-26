@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.16.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.18.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -25,10 +25,13 @@ exports a storyboard contact sheet and a frame-exact contact
 sheet of chosen moments, exports a single-frame still
 (poster/thumbnail), exports a numbered PNG frame sequence (zip or
 folder, with a manifest), exports animated GIF, WebP, APNG and AVIF previews
-of a scene, and
+of a scene, exports a scene as a WebM film (VP9 video with
+optional Opus audio, for embedding in a web page), exports an
+animated SVG (scalable vector preview,
+or a static vector poster of one instant), and
 renders many scenes to many MP4s in one validated batch. Python
-standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG and AVIF
-encoding. No
+standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG, AVIF
+and WebM encoding. No
 installs, no account, no network.
 
 ```sh
@@ -47,6 +50,10 @@ python3 -m reelcrew apng examples/hello.html -o hello.apng
 python3 -m reelcrew apng examples/hello.html -o hello.apng --width 480 --fps 12 --compression 9
 python3 -m reelcrew avif examples/hello.html -o hello.avif
 python3 -m reelcrew avif examples/hello.html -o hello.avif --width 480 --fps 12 --crf 24 --json
+python3 -m reelcrew webm examples/hello.html -o hello.webm
+python3 -m reelcrew webm examples/hello.html -o hello.webm --audio music.mp3 --crf 24 --json
+python3 -m reelcrew svg examples/hello.html -o hello.svg
+python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
 python3 -m reelcrew frames examples/hello.html -o frames --fps 12 --width 480 --json
 python3 -m reelcrew spritesheet examples/hello.html -o atlas.png --fps 12 --width 320
@@ -388,6 +395,101 @@ python3 -m reelcrew avif scene.html -o clip.avif --captions subs.srt --json
   previous AVIF, and the scene file itself is never overwritten.
   Python API: `export_avif()`, `avif_plan()`,
   `build_avif_command()`, `AvifPlan`, `AvifResult`, `AvifError`.
+
+## WebM film export
+
+`python3 -m reelcrew webm scene.html -o film.webm` exports one
+scene as a WebM film -- VP9 video in the open web-native
+container, so it plays directly in browsers and typically comes
+out smaller than the MP4 at the same quality, which makes it the
+natural file for embedding a scene in a page. Unlike the looping
+image previews it is a film: it keeps the scene's own frame rate
+and size by default, and it can carry an audio track (encoded as
+Opus) and burned-in captions, exactly as the MP4 render does.
+Frames come from the same rasterizer as the MP4, encoded with
+ffmpeg's `libvpx-vp9` at `yuv420p`, the pixel format browsers
+expect.
+
+```sh
+python3 -m reelcrew webm scene.html -o film.webm
+python3 -m reelcrew webm scene.html -o film.webm --width 960 --fps 24 --crf 24
+python3 -m reelcrew webm scene.html -o clip.webm --start 1.5 --duration 2 --lossless
+python3 -m reelcrew webm scene.html -o film.webm --audio music.mp3 --captions subs.srt --json
+```
+
+- `--fps` is a cap (default: the scene's own fps, never above it
+  -- no invented frames) and `--width` defaults to the scene
+  width, aspect ratio kept; an explicit width (16-3840) may
+  upscale. Both output dimensions are rounded down to even
+  numbers, which `yuv420p` requires. `--start SECONDS` /
+  `--duration SECONDS` trim a window out of the scene; the window
+  must fit inside the scene.
+- `--crf N` is the constant-quality target, 0-63 (default 31):
+  lower is sharper and larger. `--lossless` encodes every pixel
+  exactly instead (it cannot be combined with `--crf`).
+  `--speed N` is the encode speed, 0-8 (default 4): higher is
+  faster and a little larger.
+- `--audio music.mp3` (plus the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options) muxes one
+  track into the film as Opus at `--audio-bitrate` kbit/s
+  (32-320, default 128), trimmed, padded with silence or looped
+  to the exported window exactly as in the MP4; without it the
+  WebM is silent. `--captions subs.srt` burns each frame's cue
+  into the picture; captions timed past the scene end are an
+  error. `--json` prints the export summary (or the error) as
+  JSON.
+- Everything is validated before any output is written -- bad
+  fps, width, crf, speed or audio bitrate, a trim window running
+  past the scene end, or a WebM over 18000 frames -- with a plain
+  error and no partial file. The encode goes to a temporary file
+  moved into place only on success, so a failed export never
+  clobbers a previous WebM, and the scene file itself is never
+  overwritten. Python API: `export_webm()`, `webm_plan()`,
+  `build_webm_command()`, `WebmPlan`, `WebmResult`, `WebmError`.
+
+## Animated SVG export
+
+`python3 -m reelcrew svg scene.html -o preview.svg` exports one
+scene as an animated SVG -- the scene kept as shapes and real text
+instead of pixels, so it stays sharp at any size, weighs almost
+nothing next to a raster preview, and plays inline in a browser
+or a README with no JavaScript and no ffmpeg. Each element
+carries SMIL animations for its timed window, its fades, and its
+motion (the scene easings reproduced exactly as SMIL splines, no
+sampling). Text uses the viewer's sans-serif, anchored like the
+rasterizer and stretched to the bitmap renderer's exact width,
+so layout matches the MP4. A viewer without SMIL still shows the
+first frame, never a blank page.
+
+```sh
+python3 -m reelcrew svg scene.html -o preview.svg
+python3 -m reelcrew svg scene.html -o preview.svg --width 1280 --loop 3
+python3 -m reelcrew svg scene.html -o poster.svg --at 1.5 --transparent
+python3 -m reelcrew svg scene.html --title "My scene" > preview.svg
+```
+
+- `--width PX` sets the displayed width (16-3840, aspect ratio
+  kept, may upscale); the `viewBox` stays at the scene's native
+  size, so the file scales cleanly either way. `--loop N` matches
+  the other previews: `0` (the default) loops forever and `N`
+  loops N more times after the first play, then freezes on the
+  final frame.
+- `--at SECONDS` exports a static snapshot of one instant
+  instead of an animation -- a vector poster, elements at their
+  positions and opacities then (`--loop` does not apply).
+  `--transparent` omits the background rect for compositing over
+  a page, and `--title TEXT` sets the accessible title (default
+  `reelcrew scene`). Without `-o` the SVG prints to stdout;
+  `--json` prints the export summary (or the error) as JSON and
+  needs `-o`.
+- Everything is validated before any output is written -- bad
+  width, loop, `--at` outside the scene, or a non-`.svg` output
+  -- with a plain error and no partial file. The write goes to a
+  temporary file moved into place only on success, so a failed
+  export never clobbers a previous SVG, and the scene file
+  itself is never overwritten. Python API: `export_svg()`,
+  `build_svg()`, `svg_plan()`, `SvgPlan`, `SvgResult`,
+  `SvgError`.
 
 ## Frame-sequence export
 
@@ -917,11 +1019,12 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif` require
-  `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
-  libaom-av1 encoder);
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`
+  require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
+  libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
+  for audio);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
-  `captions`, `chapters`, `transcript`, `shotlist`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
+  `captions`, `chapters`, `transcript`, `shotlist`, `svg`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
   wipes, slides or other transition effects yet. Beat planning is
   arithmetic on the tempo you give it; it does not listen to audio or
