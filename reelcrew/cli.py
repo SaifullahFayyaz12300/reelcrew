@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -33,6 +33,8 @@ from .storyboard import StoryboardError, storyboard
 from .transcript import FORMATS as TRANSCRIPT_FORMATS
 from .transcript import TranscriptError, export_transcript
 from .webp import PRESETS, WebpError, export_webp
+from .mov import PROFILES as MOV_PROFILES
+from .mov import MovError, export_mov
 from .webm import WebmError, export_webm
 from .timeline import TimelineError, load_timeline, render_timeline
 
@@ -495,6 +497,41 @@ def _run_webm(args) -> int:
               + _caption_note(result.captions) + ")")
     return 0
 
+def _run_mov(args) -> int:
+    """Export a scene as a ProRes MOV (editing intermediate)."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise MovError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_mov(
+            load_scene(args.scene), args.output, fps=args.fps,
+            width=args.width, profile=args.profile,
+            start=args.start, duration=args.duration,
+            audio=_audio_from_args(args),
+            captions=_captions_from_args(args))
+    except (SceneError, AudioError, CaptionError, MovError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        print(f"wrote {result.output} "
+              f"({result.width}x{result.height} MOV (ProRes "
+              f"{result.profile}), "
+              f"{result.fps:g} fps, {result.frames} frames, "
+              f"{result.duration:g}s, "
+              f"{result.size_bytes / 1024:.1f} KiB"
+              + _audio_note(result.audio)
+              + _caption_note(result.captions) + ")")
+    return 0
+
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
     try:
@@ -881,6 +918,41 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_webm)
     _add_caption_args(p_webm)
 
+
+    p_mov = sub.add_parser(
+        "mov",
+        help="export a scene as a ProRes MOV editing film "
+             "(frame-exact intermediate for DaVinci Resolve / "
+             "Premiere Pro / Final Cut; scene fps and size by "
+             "default, optional PCM audio track and caption "
+             "burn-in)")
+    p_mov.add_argument("scene", help="scene .html file")
+    p_mov.add_argument("-o", "--output", required=True,
+                       help="output .mov")
+    p_mov.add_argument("--fps", type=float, default=None, metavar="N",
+                       help="frame-rate cap (default: the scene's "
+                            "own fps; never above it)")
+    p_mov.add_argument("--width", type=int, default=None, metavar="PX",
+                       help="output width in pixels, aspect ratio "
+                            "kept and rounded down to even "
+                            "(default: the scene width; may upscale)")
+    p_mov.add_argument("--profile", choices=list(MOV_PROFILES),
+                       default="hq",
+                       help="ProRes profile (default hq; proxy/lt "
+                            "are smaller, 4444/4444xq keep full "
+                            "4:4:4 chroma)")
+    p_mov.add_argument("--start", type=float, default=0.0,
+                       metavar="SECONDS",
+                       help="trim: start this far into the scene")
+    p_mov.add_argument("--duration", type=float, default=None,
+                       metavar="SECONDS",
+                       help="trim: export only this many seconds")
+    p_mov.add_argument("--json", action="store_true",
+                       help="print the export summary (or the "
+                            "error) as JSON")
+    _add_audio_args(p_mov)
+    _add_caption_args(p_mov)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1104,6 +1176,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_avif(args)
     if args.command == "webm":
         return _run_webm(args)
+    if args.command == "mov":
+        return _run_mov(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.18.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.19.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -26,12 +26,15 @@ sheet of chosen moments, exports a single-frame still
 (poster/thumbnail), exports a numbered PNG frame sequence (zip or
 folder, with a manifest), exports animated GIF, WebP, APNG and AVIF previews
 of a scene, exports a scene as a WebM film (VP9 video with
-optional Opus audio, for embedding in a web page), exports an
+optional Opus audio, for embedding in a web page), exports a
+scene as a ProRes MOV editing film (frame-exact intermediate
+for DaVinci Resolve / Premiere Pro / Final Cut, with optional
+PCM audio), exports an
 animated SVG (scalable vector preview,
 or a static vector poster of one instant), and
 renders many scenes to many MP4s in one validated batch. Python
-standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG, AVIF
-and WebM encoding. No
+standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG, AVIF,
+WebM and ProRes MOV encoding. No
 installs, no account, no network.
 
 ```sh
@@ -52,6 +55,8 @@ python3 -m reelcrew avif examples/hello.html -o hello.avif
 python3 -m reelcrew avif examples/hello.html -o hello.avif --width 480 --fps 12 --crf 24 --json
 python3 -m reelcrew webm examples/hello.html -o hello.webm
 python3 -m reelcrew webm examples/hello.html -o hello.webm --audio music.mp3 --crf 24 --json
+python3 -m reelcrew mov examples/hello.html -o hello.mov
+python3 -m reelcrew mov examples/hello.html -o hello.mov --profile 4444 --audio music.mp3 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -446,6 +451,61 @@ python3 -m reelcrew webm scene.html -o film.webm --audio music.mp3 --captions su
   clobbers a previous WebM, and the scene file itself is never
   overwritten. Python API: `export_webm()`, `webm_plan()`,
   `build_webm_command()`, `WebmPlan`, `WebmResult`, `WebmError`.
+
+## ProRes MOV editing export
+
+`python3 -m reelcrew mov scene.html -o film.mov` exports one
+scene as a ProRes MOV -- the frame-exact editing intermediate
+DaVinci Resolve, Premiere Pro, Final Cut and CapCut desktop cut
+with. Every frame is stored on its own (intra-frame), so the
+file scrubs, trims and re-encodes on a timeline without the
+quality loss a delivery codec (MP4/WebM) would cost; export
+delivery files from the editor afterwards. Like the MP4 and
+WebM it is a film, not a looping preview: it keeps the scene's
+own frame rate and size by default, and it can carry an audio
+track (stored as uncompressed PCM, the timeline standard) and
+burned-in captions, exactly as the MP4 render does. Frames come
+from the same rasterizer as the MP4, encoded with ffmpeg's
+`prores_ks` at 10-bit.
+
+```sh
+python3 -m reelcrew mov scene.html -o film.mov
+python3 -m reelcrew mov scene.html -o film.mov --profile lt --width 960 --fps 24
+python3 -m reelcrew mov scene.html -o clip.mov --start 1.5 --duration 2 --profile 4444
+python3 -m reelcrew mov scene.html -o film.mov --audio music.mp3 --captions subs.srt --json
+```
+
+- `--profile NAME` picks the ProRes flavour (default `hq`, the
+  high-quality master most timelines want): `proxy` and `lt`
+  are the small offline-editing profiles, `standard` the
+  everyday one, and `4444` / `4444xq` keep full 4:4:4 chroma
+  (no colour subsampling, so coloured text edges stay exact)
+  at the largest sizes. The 4:2:2 profiles encode as 10-bit
+  `yuv422p10le`, the 4444 profiles as 10-bit `yuv444p10le`.
+- `--fps` is a cap (default: the scene's own fps, never above
+  it -- no invented frames) and `--width` defaults to the scene
+  width, aspect ratio kept; an explicit width (16-3840) may
+  upscale. Both output dimensions are rounded down to even
+  numbers, which 4:2:2 chroma requires. `--start SECONDS` /
+  `--duration SECONDS` trim a window out of the scene; the
+  window must fit inside the scene.
+- `--audio music.mp3` (plus the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options) muxes one
+  track into the film as PCM (stereo, 48 kHz), trimmed, padded
+  with silence or looped to the exported window exactly as in
+  the MP4; without it the MOV is silent. `--captions subs.srt`
+  burns each frame's cue into the picture; captions timed past
+  the scene end are an error. `--json` prints the export
+  summary (or the error) as JSON.
+- Everything is validated before any output is written -- bad
+  fps, width or profile, a trim window running past the scene
+  end, or a MOV over 18000 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous MOV, and the scene file itself is never overwritten.
+  Python API: `export_mov()`, `mov_plan()`,
+  `build_mov_command()`, `MovPlan`, `MovResult`, `MovError`,
+  `MOV_PROFILES`.
 
 ## Animated SVG export
 
@@ -1019,10 +1079,10 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
-  for audio);
+  for audio, MOV its prores_ks encoder);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
   `captions`, `chapters`, `transcript`, `shotlist`, `svg`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
   another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no

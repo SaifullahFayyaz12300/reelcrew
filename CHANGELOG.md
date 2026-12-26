@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.19.0 — 2026-12-26
+
+- ProRes MOV editing export: `python3 -m reelcrew mov
+  scene.html -o film.mov` exports a scene as a ProRes MOV --
+  the frame-exact editing intermediate DaVinci Resolve,
+  Premiere Pro, Final Cut and CapCut desktop cut with (every
+  frame stored on its own, so scrubbing/trimming/re-encoding
+  costs no quality). A film, not a looping preview: scene fps
+  and size by default (`--fps` cap never above the scene's own
+  rate, `--width` 16-3840 may upscale, dimensions rounded down
+  to even for 4:2:2 chroma), `--profile` proxy/lt/standard/
+  hq (default)/4444/4444xq (4:2:2 profiles at 10-bit
+  `yuv422p10le`, 4444 profiles full-chroma `yuv444p10le`,
+  `apl0` vendor tag), `--start`/`--duration` trim, one audio
+  track muxed as uncompressed PCM stereo 48 kHz (`--audio`
+  plus volume/fades/loop, fitted to the exported window as in
+  the MP4), caption burn-in, `--json` summary/error, atomic
+  writes and scene-overwrite refusal. New module
+  `reelcrew/mov.py`; Python API: `export_mov()`, `mov_plan()`,
+  `build_mov_command()`, `MovPlan`, `MovResult`, `MovError`,
+  `MOV_PROFILES`.
+- Tests for plan defaults (no preview caps), fps/width/trim
+  handling and even dimensions, every profile and its pixel
+  format, validation and previous-file preservation, command
+  shape (profile numbers, vendor tag, silent vs PCM audio),
+  real ProRes MOV container/profile/dimensions/frame count
+  and PCM stream via ffprobe (HQ, Proxy and 4444 encodes),
+  caption burn-in, and CLI text/JSON/refusals.
+
 ## 0.18.0 — 2026-12-26
 
 - WebM film export: `python3 -m reelcrew webm scene.html -o
