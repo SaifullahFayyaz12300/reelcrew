@@ -63,6 +63,17 @@ from .soundtrack import (FORMATS as SOUNDTRACK_FORMATS,
                          SoundtrackResult, build_soundtrack_command,
                          export_soundtrack, infer_soundtrack_format,
                          soundtrack_plan)
+from .waveform import (MARKERS as WAVEFORM_MARKERS,
+                       STYLES as WAVEFORM_STYLES, WaveformError,
+                       WaveformMarker, WaveformPlan, WaveformResult,
+                       build_waveform_command, draw_waveform,
+                       export_waveform, peaks_from_pcm, waveform_plan)
+from .loudness import (REPORT_FORMATS as LOUDNESS_REPORT_FORMATS,
+                       SAMPLE_RATES as LOUDNESS_SAMPLE_RATES,
+                       ChannelStats, LoudnessError, LoudnessPlan,
+                       LoudnessResult, build_loudness_command,
+                       format_loudness_report, infer_report_format,
+                       loudness_plan, measure_loudness, measure_pcm)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -74,7 +85,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.20.0"
+__version__ = "0.22.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -138,4 +149,15 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "soundtrack_plan", "build_soundtrack_command",
            "export_soundtrack", "infer_soundtrack_format",
            "SOUNDTRACK_FORMATS", "SOUNDTRACK_SAMPLE_RATES",
+           "WaveformError", "WaveformMarker", "WaveformPlan",
+           "WaveformResult", "waveform_plan",
+           "build_waveform_command", "peaks_from_pcm",
+           "draw_waveform", "export_waveform", "WAVEFORM_STYLES",
+           "WAVEFORM_MARKERS",
+           "LoudnessError", "LoudnessPlan", "LoudnessResult",
+           "ChannelStats", "loudness_plan",
+           "build_loudness_command", "measure_pcm",
+           "measure_loudness", "format_loudness_report",
+           "infer_report_format", "LOUDNESS_REPORT_FORMATS",
+           "LOUDNESS_SAMPLE_RATES",
            "__version__"]

@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -38,6 +38,11 @@ from .mov import MovError, export_mov
 from .webm import WebmError, export_webm
 from .soundtrack import FORMATS as SOUNDTRACK_FORMATS
 from .soundtrack import SoundtrackError, export_soundtrack
+from .waveform import MARKERS as WAVEFORM_MARKERS
+from .waveform import STYLES as WAVEFORM_STYLES
+from .waveform import WaveformError, export_waveform
+from .loudness import LoudnessError, format_loudness_report
+from .loudness import measure_loudness
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -574,6 +579,84 @@ def _run_soundtrack(args) -> int:
     return 0
 
 
+def _run_waveform(args) -> int:
+    """Export a scene's fitted soundtrack waveform as a PNG."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise WaveformError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_waveform(
+            load_scene(args.scene), args.output, width=args.width,
+            height=args.height, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, style=args.style,
+            background=args.background, color=args.color,
+            marker_color=args.marker_color, markers=args.markers,
+            labels=not args.no_labels, rms=not args.no_rms,
+            normalize=args.normalize)
+    except (SceneError, AudioError, WaveformError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        chapters = sum(1 for m in result.marker_list
+                       if m.kind == "chapter")
+        captions = len(result.marker_list) - chapters
+        print(f"wrote {result.output} "
+              f"({result.width}x{result.height} PNG waveform, "
+              f"{result.duration:g}s, {result.channels} channel(s), "
+              f"{result.style}, peak {result.peak:.3f}, "
+              f"rms {result.rms_level:.3f}, "
+              f"{chapters} chapter + {captions} caption marker(s), "
+              f"{result.size_bytes / 1024:.1f} KiB"
+              + (_audio_note(result.audio)
+                 if result.audio is not None else ", silence")
+              + ")")
+    return 0
+
+
+def _run_loudness(args) -> int:
+    """Measure a scene's fitted soundtrack loudness (LUFS etc.)."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise LoudnessError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_loudness(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            silence_threshold_db=args.silence_threshold,
+            target_lufs=args.target)
+    except (SceneError, AudioError, LoudnessError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} loudness report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_loudness_report(result))
+    return 0
+
+
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
     try:
@@ -1039,6 +1122,111 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_soundtrack)
 
 
+    p_waveform = sub.add_parser(
+        "waveform",
+        help="export a scene's fitted soundtrack waveform as a PNG "
+             "(the --audio track trimmed/padded/looped, volume and "
+             "fades applied, drawn at absolute scale; silence flat "
+             "line with no --audio; chapter/caption markers from "
+             "the scene's timed text)")
+    p_waveform.add_argument("scene", help="scene .html file")
+    p_waveform.add_argument("-o", "--output", required=True,
+                            help="output .png")
+    p_waveform.add_argument("--width", type=int, default=1200,
+                            metavar="PX",
+                            help="picture width in pixels, 64-8000 "
+                                 "(default 1200)")
+    p_waveform.add_argument("--height", type=int, default=240,
+                            metavar="PX",
+                            help="picture height in pixels, 32-2000 "
+                                 "(default 240)")
+    p_waveform.add_argument("--channels", type=int, default=1,
+                            metavar="N",
+                            help="1 = mono mixdown lane (default), "
+                                 "2 = stereo lanes")
+    p_waveform.add_argument("--style", choices=WAVEFORM_STYLES,
+                            default="bars",
+                            help="bars = min/max per column "
+                                 "(default), envelope = symmetric "
+                                 "peak outline")
+    p_waveform.add_argument("--background", default="#10131a",
+                            metavar="COLOR",
+                            help="background colour (default "
+                                 "#10131a)")
+    p_waveform.add_argument("--color", default="#4ec9f2",
+                            metavar="COLOR",
+                            help="waveform colour (default #4ec9f2)")
+    p_waveform.add_argument("--marker-color", default="#f2c14e",
+                            metavar="COLOR",
+                            help="chapter/caption marker colour "
+                                 "(default #f2c14e)")
+    p_waveform.add_argument("--markers", choices=WAVEFORM_MARKERS,
+                            default="both",
+                            help="timed-text markers to draw "
+                                 "(default both)")
+    p_waveform.add_argument("--no-labels", action="store_true",
+                            help="omit chapter titles and time "
+                                 "labels")
+    p_waveform.add_argument("--no-rms", action="store_true",
+                            help="omit the paler RMS overlay")
+    p_waveform.add_argument("--normalize", action="store_true",
+                            help="stretch the loudest sample to "
+                                 "full height (default: absolute "
+                                 "scale, full height = full scale)")
+    p_waveform.add_argument("--start", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="trim: start this far into the scene")
+    p_waveform.add_argument("--duration", type=float, default=None,
+                            metavar="SECONDS",
+                            help="trim: draw only this many seconds")
+    p_waveform.add_argument("--json", action="store_true",
+                            help="print the export summary (or the "
+                                 "error) as JSON")
+    _add_audio_args(p_waveform)
+
+
+    p_loudness = sub.add_parser(
+        "loudness",
+        help="measure a scene's fitted soundtrack loudness "
+             "(integrated LUFS approx with gating, momentary/"
+             "short-term max, RMS, sample/true peak, silence and "
+             "clipping, per channel; the --audio track trimmed/"
+             "padded/looped, volume and fades applied, exactly as "
+             "it sits under the film -- or the exact-length "
+             "silence placeholder with no --audio)")
+    p_loudness.add_argument("scene", help="scene .html file")
+    p_loudness.add_argument("-o", "--output", default=None,
+                            help="optional report file, .json or "
+                                 ".txt (default: print only)")
+    p_loudness.add_argument("--channels", type=int, default=2,
+                            metavar="N",
+                            help="1 = mono, 2 = stereo (default)")
+    p_loudness.add_argument("--sample-rate", type=int, default=48000,
+                            metavar="HZ",
+                            help="measurement sample rate "
+                                 "(default 48000)")
+    p_loudness.add_argument("--silence-threshold", type=float,
+                            default=-60.0, metavar="DBFS",
+                            help="silence threshold in dBFS, "
+                                 "-120..0 (default -60; only runs "
+                                 "of 50 ms or more count)")
+    p_loudness.add_argument("--target", type=float, default=None,
+                            metavar="LUFS",
+                            help="target integrated loudness, "
+                                 "-70..0 (reports the gain needed "
+                                 "and the projected true peak)")
+    p_loudness.add_argument("--start", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="trim: start this far into the scene")
+    p_loudness.add_argument("--duration", type=float, default=None,
+                            metavar="SECONDS",
+                            help="trim: measure only this many seconds")
+    p_loudness.add_argument("--json", action="store_true",
+                            help="print the measurement (or the "
+                                 "error) as JSON")
+    _add_audio_args(p_loudness)
+
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1266,6 +1454,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_mov(args)
     if args.command == "soundtrack":
         return _run_soundtrack(args)
+    if args.command == "waveform":
+        return _run_waveform(args)
+    if args.command == "loudness":
+        return _run_loudness(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

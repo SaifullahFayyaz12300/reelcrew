@@ -1,5 +1,97 @@
 # Changelog
 
+## 0.22.0 — 2026-12-27
+
+- Loudness measurement: `python3 -m reelcrew loudness
+  scene.html --audio music.mp3 --target -16` measures a
+  scene's fitted soundtrack -- the exact track as it sits
+  under the film (trimmed, padded with silence or looped,
+  volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window) -- so a mix can be
+  checked against a platform target before uploading.
+  Integrated loudness in LUFS is K-weighted with absolute
+  (-70 LUFS) and relative (-10 LU) gating over 400 ms blocks
+  in the spirit of ITU-R BS.1770 (an approximation: mono/
+  left/right weights of 1.0, no surround weighting), with
+  momentary (400 ms) and short-term (3 s) maxima. Also RMS
+  and sample peak (linear and dBFS), a true-peak estimate
+  from 4x cubic interpolation, crest factor, per-channel
+  RMS/peak/true-peak/DC-offset/clipped counts, silence as
+  the share of the window in runs of at least 50 ms under
+  `--silence-threshold` (default -60 dBFS; longest, leading
+  and trailing runs, so a padded tail shows up), and clipped
+  samples (at/over 0.999 full scale) overall and per channel.
+  `--target LUFS` adds the gain that would hit the target
+  and the projected true peak. `--channels 1|2` (default
+  stereo), `--sample-rate` (default 48000), text report,
+  `--json` summary/error, and an optional `-o` report file
+  (`.json` or `.txt`) written atomically, with
+  scene/source-audio overwrite refusal. With no `--audio` it
+  measures the exact-length silence placeholder and reports
+  null loudness/dBFS values, never a fake floor. Decoding is
+  the only ffmpeg step; measuring is a streaming pure-Python
+  pass keeping only 100 ms block energies. New module
+  `reelcrew/loudness.py`; Python API: `measure_loudness()`,
+  `measure_pcm()`, `loudness_plan()`,
+  `build_loudness_command()`, `format_loudness_report()`,
+  `infer_report_format()`, `LoudnessPlan`, `LoudnessResult`,
+  `ChannelStats`, `LoudnessError`, `LOUDNESS_REPORT_FORMATS`,
+  `LOUDNESS_SAMPLE_RATES`.
+- Tests for plan defaults/trim/validation, silence vs
+  fitted-audio command shape, full-scale/quieter/mono LUFS
+  levels, silent nulls, padded-tail silence and gating,
+  leading silence and short-gap exclusion, configurable
+  silence threshold, clipping and DC offset, per-channel
+  stats, true-peak overshoot, target gain/projection,
+  relative gating, report text, fitted padding/volume/loop/
+  trim measurement, JSON/TXT report files, extension and
+  overwrite refusals, previous-report preservation on decode
+  failure, and CLI text/JSON/refusals.
+
+## 0.21.0 — 2026-12-27
+
+- Waveform export: `python3 -m reelcrew waveform scene.html
+  -o film-wave.png --audio music.mp3` draws a scene's fitted
+  soundtrack as a PNG -- the exact track as it sits under the
+  film (trimmed, padded with silence or looped,
+  volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window), for a README, a review
+  note, or spotting where the voice/music lands against the
+  picture. `--width` 64-8000 (default 1200), `--height`
+  32-2000 (default 240), `--style bars` (min/max per pixel
+  column, default) or `envelope` (symmetric peak outline),
+  paler RMS overlay (`--no-rms` to omit), `--channels 1`
+  mono mixdown lane (default) or `2` stereo lanes, absolute
+  scale by default (full height = full scale; quiet looks
+  quiet, clipping flattens) with `--normalize` to stretch the
+  loudest sample to full height, and `--background` /
+  `--color` / `--marker-color` colours. `--markers both`
+  (default) draws chapter markers with titles and caption
+  markers at cue starts, derived exactly as the chapters and
+  captions exports derive them (`chapters`/`captions`/`none`
+  narrow it; no timed text draws none, never an error), with
+  time labels unless `--no-labels`. With no `--audio` the
+  picture is the exact-length silence placeholder, a flat
+  centre line. `--json` summary/error (peak, RMS, silence,
+  marker list), atomic writes, and scene/source-audio
+  overwrite refusal. Decoding is the only ffmpeg step (raw
+  float samples at a width-chosen analysis rate); peaks and
+  drawing are pure Python over the shared PNG encoder. New
+  module `reelcrew/waveform.py`; Python API:
+  `export_waveform()`, `waveform_plan()`,
+  `build_waveform_command()`, `peaks_from_pcm()`,
+  `draw_waveform()`, `WaveformPlan`, `WaveformResult`,
+  `WaveformMarker`, `WaveformError`, `WAVEFORM_STYLES`,
+  `WAVEFORM_MARKERS`.
+- Tests for plan defaults, marker derivation/modes and trim
+  filtering, analysis-rate bounds, validation, silence vs
+  fitted-audio command shape, peak min/max/RMS and stereo
+  deinterleaving, drawn bars/envelope/normalize/silence
+  pixels, real fitted peak with padded-silence tail, loop +
+  volume + fade, stereo lanes, extension/overwrite refusals,
+  previous-file preservation on decode failure, and CLI
+  text/JSON/refusals.
+
 ## 0.20.0 — 2026-12-26
 
 - Soundtrack export: `python3 -m reelcrew soundtrack

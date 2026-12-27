@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.20.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.22.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -31,13 +31,18 @@ scene as a ProRes MOV editing film (frame-exact intermediate
 for DaVinci Resolve / Premiere Pro / Final Cut, with optional
 PCM audio), exports the scene's fitted soundtrack on its own
 (WAV/FLAC/MP3, or exact-length silence as a sync placeholder),
+draws that fitted soundtrack as a waveform PNG (absolute or
+normalized scale, chapter/caption markers from the timed text),
+measures that fitted soundtrack's loudness (integrated LUFS
+approx with gating, RMS, sample/true peak, silence and
+clipping, per channel, with an optional target gain),
 exports an
 animated SVG (scalable vector preview,
 or a static vector poster of one instant), and
 renders many scenes to many MP4s in one validated batch. Python
 standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG, AVIF,
-WebM, ProRes MOV and soundtrack encoding. No
-installs, no account, no network.
+WebM, ProRes MOV, soundtrack, waveform and loudness encoding.
+No installs, no account, no network.
 
 ```sh
 python3 -m reelcrew check examples/hello.html
@@ -61,6 +66,10 @@ python3 -m reelcrew mov examples/hello.html -o hello.mov
 python3 -m reelcrew mov examples/hello.html -o hello.mov --profile 4444 --audio music.mp3 --json
 python3 -m reelcrew soundtrack examples/hello.html -o hello.wav --audio music.mp3 --audio-fade-out 1
 python3 -m reelcrew soundtrack examples/hello.html -o hello.flac --bit-depth 24 --json
+python3 -m reelcrew waveform examples/hello.html -o hello-wave.png --audio music.mp3
+python3 -m reelcrew waveform examples/hello.html -o hello-wave.png --channels 2 --normalize --json
+python3 -m reelcrew loudness examples/hello.html --audio music.mp3 --target -16
+python3 -m reelcrew loudness examples/hello.html -o loudness.json --audio music.mp3 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -561,6 +570,120 @@ python3 -m reelcrew soundtrack scene.html -o silence.wav
   `infer_soundtrack_format()`, `SoundtrackPlan`,
   `SoundtrackResult`, `SoundtrackError`, `SOUNDTRACK_FORMATS`,
   `SOUNDTRACK_SAMPLE_RATES`.
+
+
+## Waveform export
+
+`python3 -m reelcrew waveform scene.html -o film-wave.png --audio
+music.mp3` draws the scene's fitted soundtrack as a PNG -- the
+exact track as it sits under the film (trimmed, padded with
+silence or looped, volume-adjusted and faded to the scene, or
+to a `--start`/`--duration` trim window), for a README, a
+review note, or spotting where the voice/music lands against
+the picture. With no `--audio` it draws the silence placeholder:
+a flat centre line of exactly the scene's length.
+
+```sh
+python3 -m reelcrew waveform scene.html -o film-wave.png --audio music.mp3
+python3 -m reelcrew waveform scene.html -o film-wave.png --audio voice.wav --channels 2 --normalize
+python3 -m reelcrew waveform scene.html -o film-wave.png --audio music.mp3 --style envelope --markers chapters
+python3 -m reelcrew waveform silence.html -o silence-wave.png --width 800 --height 160
+```
+
+- `--width PX` (64-8000, default 1200) and `--height PX`
+  (32-2000, default 240) size the picture; each pixel column
+  shows the min/max sample range that falls in it
+  (`--style bars`, the default) or a symmetric peak outline
+  (`--style envelope`), with a paler RMS overlay unless
+  `--no-rms`. `--channels 1` (default) draws one mono mixdown
+  lane, `--channels 2` left/right lanes.
+- The scale is absolute by default -- full height is digital
+  full scale, so a quiet track looks quiet and a clipping one
+  (volume above 1) flattens at the edges; `--normalize`
+  stretches the loudest sample to full height instead.
+  `--background`, `--color` and `--marker-color` take `#rgb` /
+  `#rrggbb` / basic colour names.
+- `--markers both` (default) draws chapter markers
+  (full-height lines with titles, derived exactly as the
+  chapters export derives them) and caption markers (shorter
+  lines at each subtitle cue's start); `chapters`, `captions`
+  and `none` narrow that, and a scene with no timed text
+  simply draws none. Time labels sit under the wave unless
+  `--no-labels`.
+- `--audio music.mp3` takes the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options, fitted to
+  the exported window exactly as in the MP4 and the soundtrack
+  export. `--json` prints the export summary (peak, RMS,
+  silence, marker list) or the error as JSON.
+- Everything is validated before any output is written -- bad
+  size, channels, style, markers or colour, a trim window
+  running past the scene end, fades longer than the window, or
+  a waveform over an hour -- with a plain error and no partial
+  file. The PNG lands via a temporary file moved into place
+  only on success, so a failed export never clobbers a
+  previous waveform, the source audio file, or the scene file
+  itself. Python API: `export_waveform()`, `waveform_plan()`,
+  `build_waveform_command()`, `peaks_from_pcm()`,
+  `draw_waveform()`, `WaveformPlan`, `WaveformResult`,
+  `WaveformMarker`, `WaveformError`, `WAVEFORM_STYLES`,
+  `WAVEFORM_MARKERS`.
+
+## Loudness measurement
+
+`python3 -m reelcrew loudness scene.html --audio music.mp3`
+measures the scene's fitted soundtrack -- the exact track as
+it sits under the film (trimmed, padded with silence or
+looped, volume-adjusted and faded to the scene, or to a
+`--start`/`--duration` trim window) -- so a mix can be checked
+against a platform target before uploading. With no `--audio`
+it measures the exact-length silence placeholder and reports
+honestly silent numbers (loudness/dBFS values are null in
+JSON, never a fake floor).
+
+```sh
+python3 -m reelcrew loudness scene.html --audio music.mp3 --target -16
+python3 -m reelcrew loudness scene.html -o loudness.json --audio music.mp3 --json
+python3 -m reelcrew loudness scene.html -o loudness.txt --audio voice.wav --channels 1
+python3 -m reelcrew loudness scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- Integrated loudness in LUFS is K-weighted with absolute
+  (-70 LUFS) and relative (-10 LU) gating over 400 ms blocks
+  in the spirit of ITU-R BS.1770 -- an approximation (mono/
+  left/right weights of 1.0, no surround weighting) that
+  tracks a broadcast meter closely for mono/stereo.
+  Momentary (400 ms) and short-term (3 s) maxima come with it.
+- RMS and sample peak (linear and dBFS), a true-peak estimate
+  from 4x cubic interpolation between samples, crest factor,
+  and per-channel RMS/peak/true-peak/DC-offset/clipped counts.
+  Silence is the share of the window in runs of at least
+  50 ms under `--silence-threshold DBFS` (default -60, so a
+  loud tone's zero crossings never count), with longest,
+  leading and trailing silent runs -- the padded tail of a
+  short track shows up there. Clipped samples (at/over 0.999
+  full scale) are counted overall and per channel.
+- `--target LUFS` (-70..0) adds the gain that would hit the
+  target and the true peak that gain would produce, so a
+  too-quiet mix and a would-clip fix are both visible.
+  `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000. The report prints as text, as JSON with `--json`,
+  and/or to a `-o` report file (`.json` or `.txt`).
+- Everything is validated before any output is written -- bad
+  channels, sample rate, threshold, target, a trim window
+  running past the scene end, fades longer than the window,
+  or a window over an hour -- with a plain error and no
+  partial file. Decoding is the only ffmpeg step; measuring
+  is a streaming pure-Python pass that keeps only 100 ms block
+  energies, so long windows never buffer the whole track.
+  The report lands via a temporary file moved into place only
+  on success, so a failed measurement never clobbers a
+  previous report, the source audio file, or the scene file
+  itself. Python API: `measure_loudness()`, `measure_pcm()`,
+  `loudness_plan()`, `build_loudness_command()`,
+  `format_loudness_report()`, `infer_report_format()`,
+  `LoudnessPlan`, `LoudnessResult`, `ChannelStats`,
+  `LoudnessError`, `LOUDNESS_REPORT_FORMATS`,
+  `LOUDNESS_SAMPLE_RATES`.
 
 
 ## Animated SVG export
@@ -1135,7 +1258,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack MP3 its
