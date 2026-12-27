@@ -6,45 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.23.0):** a small engine core that turns
-an HTML scene file into an MP4, joins several scenes into one film with
-a JSON timeline (duration overrides, crossfades, and traveller handoff
-checks), muxes one audio track (music or voice) into either, burns
-SRT captions into either and exports a scene's own timed text as
-SRT/WebVTT subtitles, derives chapter markers from its timed
-text (description lines, JSON, or ffmetadata to mux into an MP4),
-exports a readable transcript of its timed text (timestamped text,
-Markdown, or JSON),
-exports a shot list of every timed element (CSV, Markdown table,
-or JSON),
-lists the scene's colour palette with
-WCAG contrast against the background (text/JSON/CSS variables),
-plans beat
-landings for films cut to music, checks scenes for likely mistakes,
-exports a storyboard contact sheet and a frame-exact contact
-sheet of chosen moments, exports a single-frame still
-(poster/thumbnail), exports a numbered PNG frame sequence (zip or
-folder, with a manifest), exports animated GIF, WebP, APNG and AVIF previews
-of a scene, exports a scene as a WebM film (VP9 video with
-optional Opus audio, for embedding in a web page), exports a
-scene as a ProRes MOV editing film (frame-exact intermediate
-for DaVinci Resolve / Premiere Pro / Final Cut, with optional
-PCM audio), exports the scene's fitted soundtrack on its own
-(WAV/FLAC/MP3, or exact-length silence as a sync placeholder),
-draws that fitted soundtrack as a waveform PNG (absolute or
-normalized scale, chapter/caption markers from the timed text),
-measures that fitted soundtrack's loudness (integrated LUFS
-approx with gating, RMS, sample/true peak, silence and
-clipping, per channel, with an optional target gain),
-exports that fitted soundtrack loudness-normalized to a
-target LUFS with a true-peak ceiling capping the gain,
-exports an
-animated SVG (scalable vector preview,
-or a static vector poster of one instant), and
-renders many scenes to many MP4s in one validated batch. Python
-standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG, AVIF,
-WebM, ProRes MOV, soundtrack, waveform, loudness and normalize encoding.
-No installs, no account, no network.
+HTML scenes in, finished video out — captions, audio, loudness and exports.
 
 ```sh
 python3 -m reelcrew check examples/hello.html
