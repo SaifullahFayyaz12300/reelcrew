@@ -488,7 +488,7 @@ class CliTests(unittest.TestCase):
 
 class MetaTests(unittest.TestCase):
     def test_version_and_exports(self):
-        self.assertEqual(__version__, "0.23.0")
+        self.assertEqual(__version__, "0.24.0")
         self.assertEqual(REPORT_FORMATS, ("json", "txt"))
         self.assertEqual(LOUDNESS_REPORT_FORMATS, REPORT_FORMATS)
         self.assertEqual(LOUDNESS_SAMPLE_RATES, SAMPLE_RATES)

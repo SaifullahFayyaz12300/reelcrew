@@ -477,7 +477,7 @@ class CliTests(unittest.TestCase):
 
 class MetaTests(unittest.TestCase):
     def test_version_and_exports(self):
-        self.assertEqual(__version__, "0.23.0")
+        self.assertEqual(__version__, "0.24.0")
         self.assertEqual(FORMATS, ("wav", "flac", "mp3"))
         self.assertEqual(NORMALIZE_FORMATS, FORMATS)
         self.assertEqual(NORMALIZE_SAMPLE_RATES, SAMPLE_RATES)

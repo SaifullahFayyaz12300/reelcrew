@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -44,6 +44,7 @@ from .waveform import WaveformError, export_waveform
 from .loudness import LoudnessError, format_loudness_report
 from .loudness import measure_loudness
 from .normalize import NormalizeError, export_normalized
+from .silence import SilenceError, detect_silence, format_silence_report
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -709,6 +710,40 @@ def _run_normalize(args) -> int:
     return 0
 
 
+def _run_silence(args) -> int:
+    """Detect silent ranges in a scene's fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise SilenceError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = detect_silence(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            threshold_db=args.threshold,
+            min_duration=args.min_duration)
+    except (SceneError, AudioError, SilenceError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} silence report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_silence_report(result))
+    return 0
+
+
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
     try:
@@ -1336,6 +1371,52 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_normalize)
 
 
+    p_silence = sub.add_parser(
+        "silence",
+        help="detect silent ranges in a scene's fitted "
+             "soundtrack (every run under --threshold dBFS at "
+             "least --min-duration long, with start/end/"
+             "duration in scene seconds and the total silent "
+             "share; the --audio track trimmed/padded/looped, "
+             "volume and fades applied, exactly as it sits "
+             "under the film -- or the exact-length silence "
+             "placeholder with no --audio)")
+    p_silence.add_argument("scene", help="scene .html file")
+    p_silence.add_argument("-o", "--output", default=None,
+                           help="optional report file, .json or "
+                                ".txt (default: print only)")
+    p_silence.add_argument("--threshold", "--silence-threshold",
+                           type=float, default=-50.0, metavar="DBFS",
+                           dest="threshold",
+                           help="silence threshold in dBFS, "
+                                "-120..0 (default -50; a frame "
+                                "is silent when every channel "
+                                "sits under it)")
+    p_silence.add_argument("--min-duration", "--minimum-duration",
+                           type=float, default=0.5, metavar="SECONDS",
+                           dest="min_duration",
+                           help="shortest silent run that counts "
+                                "as a range, in seconds "
+                                "(default 0.5)")
+    p_silence.add_argument("--channels", type=int, default=2,
+                           metavar="N",
+                           help="1 = mono, 2 = stereo (default)")
+    p_silence.add_argument("--sample-rate", type=int, default=48000,
+                           metavar="HZ",
+                           help="scan sample rate (default 48000)")
+    p_silence.add_argument("--start", type=float, default=0.0,
+                           metavar="SECONDS",
+                           help="trim: start this far into the scene "
+                                "(ranges stay in scene seconds)")
+    p_silence.add_argument("--duration", type=float, default=None,
+                           metavar="SECONDS",
+                           help="trim: scan only this many seconds")
+    p_silence.add_argument("--json", action="store_true",
+                           help="print the ranges (or the error) "
+                                "as JSON")
+    _add_audio_args(p_silence)
+
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1569,6 +1650,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_loudness(args)
     if args.command == "normalize":
         return _run_normalize(args)
+    if args.command == "silence":
+        return _run_silence(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

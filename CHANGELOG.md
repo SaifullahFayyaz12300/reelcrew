@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.24.0 — 2026-12-27
+
+- Silent-range detection: `python3 -m reelcrew silence
+  scene.html --audio music.mp3` finds every silent range in a
+  scene's fitted soundtrack -- the exact track as it sits
+  under the film (trimmed, padded with silence or looped,
+  volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window) -- so dead air, a padded
+  tail, a gap between voice takes, or a fade that drops under
+  the floor too early can be located to the second and
+  trimmed or filled. A frame is silent when every channel
+  sits under `--threshold DBFS` (alias `--silence-threshold`,
+  -120..0, default -50); a range is a maximal silent run at
+  least `--min-duration SECONDS` long (alias
+  `--minimum-duration`, default 0.5, so zero crossings and
+  brief dips never count). Ranges are reported in scene
+  seconds (the trim window's start offset included), each
+  with start, end and duration, plus the range count, total
+  silent seconds, their percentage of the window, and the
+  longest range; runs under the minimum are neither reported
+  nor counted, so the total is exactly the sum of the ranges.
+  `--channels` and `--sample-rate` match the loudness command,
+  whose decode is shared so the fitting can never drift; the
+  scan itself is a streaming pure-Python pass keeping only
+  the open run and the finished ranges. With no `--audio` the
+  exact-length silence placeholder reports as one whole-window
+  range, and a track with nothing that long reports an empty
+  list and honest zeros. The report prints as text, as JSON
+  with `--json`, and/or to a `-o` report file (`.json` or
+  `.txt`) landed via a temporary file moved into place only
+  on success, with scene/source-audio overwrite refusal.
+  New module `reelcrew/silence.py`; Python API:
+  `detect_silence()`, `detect_pcm()`, `silence_plan()`,
+  `build_silence_command()`, `format_silence_report()`,
+  `infer_report_format()`, `SilencePlan`, `SilenceRange`,
+  `SilenceResult`, `SilenceError`, `SILENCE_REPORT_FORMATS`,
+  `SILENCE_SAMPLE_RATES`, `DEFAULT_THRESHOLD_DB`,
+  `DEFAULT_MIN_DURATION`.
+- Tests for plan defaults/trim/validation (including
+  threshold and minimum edges and a minimum longer than the
+  window), silence/fitted command shape, range start/end/
+  duration with totals and percent, short gaps under the
+  minimum, silence everywhere (including shorter than the
+  minimum), no silence, configurable threshold, one loud
+  channel breaking silence, trim-window scene-second offsets,
+  the no-audio whole-window range, padded-tail and looped
+  fitted audio, JSON/text report files, extension and
+  overwrite refusals, previous-report preservation on decode
+  failure, parent-folder creation, and CLI text/JSON/aliases/
+  refusals.
+
 ## 0.23.0 — 2026-12-27
 
 - Loudness-normalized soundtrack export: `python3 -m

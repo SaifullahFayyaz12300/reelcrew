@@ -81,6 +81,13 @@ from .normalize import (FORMATS as NORMALIZE_FORMATS,
                         NormalizeError, NormalizePlan, NormalizeResult,
                         build_normalize_command, export_normalized,
                         gain_for_target, normalize_plan)
+from .silence import (REPORT_FORMATS as SILENCE_REPORT_FORMATS,
+                      SAMPLE_RATES as SILENCE_SAMPLE_RATES,
+                      DEFAULT_MIN_DURATION, DEFAULT_THRESHOLD_DB,
+                      SilenceError, SilencePlan, SilenceRange,
+                      SilenceResult, build_silence_command,
+                      detect_pcm, detect_silence,
+                      format_silence_report, silence_plan)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -92,7 +99,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.23.0"
+__version__ = "0.24.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -172,4 +179,9 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "export_normalized", "gain_for_target",
            "NORMALIZE_FORMATS", "NORMALIZE_SAMPLE_RATES",
            "DEFAULT_TARGET_LUFS", "DEFAULT_TRUE_PEAK_CEILING_DB",
+           "SilenceError", "SilencePlan", "SilenceRange",
+           "SilenceResult", "silence_plan", "build_silence_command",
+           "detect_pcm", "detect_silence", "format_silence_report",
+           "SILENCE_REPORT_FORMATS", "SILENCE_SAMPLE_RATES",
+           "DEFAULT_THRESHOLD_DB", "DEFAULT_MIN_DURATION",
            "__version__"]
