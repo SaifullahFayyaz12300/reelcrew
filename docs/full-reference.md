@@ -1,0 +1,1333 @@
+# reelcrew
+
+Code-driven video, built in the open one phase at a time.
+
+![Studio crew making a film — rendered by reelcrew](assets/proof.gif)
+
+*Proof film rendered by this engine: the Studio Chat crew at work.*
+
+HTML scenes in, finished video out — captions, audio, loudness and exports.
+
+```sh
+python3 -m reelcrew check examples/hello.html
+python3 -m reelcrew inspect examples/hello.html
+python3 -m reelcrew storyboard examples/hello.html -o sheet.png
+python3 -m reelcrew sheet examples/hello.html -o sheet.png --count 9 --cols 3
+python3 -m reelcrew sheet examples/hello.html -o sheet.png --at 0.5,1.5,2.5 --width 240
+python3 -m reelcrew frame examples/hello.html -o poster.png
+python3 -m reelcrew frame examples/hello.html -o poster.png --fraction 0.5 --width 1280
+python3 -m reelcrew gif examples/hello.html -o hello.gif
+python3 -m reelcrew gif examples/hello.html -o hello.gif --width 480 --fps 12 --colors 128
+python3 -m reelcrew webp examples/hello.html -o hello.webp
+python3 -m reelcrew webp examples/hello.html -o hello.webp --lossless --captions subs.srt
+python3 -m reelcrew apng examples/hello.html -o hello.apng
+python3 -m reelcrew apng examples/hello.html -o hello.apng --width 480 --fps 12 --compression 9
+python3 -m reelcrew avif examples/hello.html -o hello.avif
+python3 -m reelcrew avif examples/hello.html -o hello.avif --width 480 --fps 12 --crf 24 --json
+python3 -m reelcrew webm examples/hello.html -o hello.webm
+python3 -m reelcrew webm examples/hello.html -o hello.webm --audio music.mp3 --crf 24 --json
+python3 -m reelcrew mov examples/hello.html -o hello.mov
+python3 -m reelcrew mov examples/hello.html -o hello.mov --profile 4444 --audio music.mp3 --json
+python3 -m reelcrew soundtrack examples/hello.html -o hello.wav --audio music.mp3 --audio-fade-out 1
+python3 -m reelcrew soundtrack examples/hello.html -o hello.flac --bit-depth 24 --json
+python3 -m reelcrew waveform examples/hello.html -o hello-wave.png --audio music.mp3
+python3 -m reelcrew waveform examples/hello.html -o hello-wave.png --channels 2 --normalize --json
+python3 -m reelcrew loudness examples/hello.html --audio music.mp3 --target -16
+python3 -m reelcrew loudness examples/hello.html -o loudness.json --audio music.mp3 --json
+python3 -m reelcrew normalize examples/hello.html -o hello-norm.wav --audio music.mp3
+python3 -m reelcrew normalize examples/hello.html -o hello-norm.mp3 --audio music.mp3 --target -16 --true-peak-ceiling -2 --json
+python3 -m reelcrew svg examples/hello.html -o hello.svg
+python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
+python3 -m reelcrew frames examples/hello.html -o frames.zip
+python3 -m reelcrew frames examples/hello.html -o frames --fps 12 --width 480 --json
+python3 -m reelcrew spritesheet examples/hello.html -o atlas.png --fps 12 --width 320
+python3 -m reelcrew render examples/hello.html -o hello.mp4
+python3 -m reelcrew render examples/hello.html -o hello.mp4 --audio music.mp3 --audio-volume 0.8 --audio-fade-out 1
+python3 -m reelcrew timeline timeline.json -o film.mp4 --audio music.mp3 --audio-loop
+python3 -m reelcrew render examples/hello.html -o hello.mp4 --captions subs.srt
+python3 -m reelcrew timeline timeline.json -o film.mp4 --captions subs.srt --caption-size 28
+python3 -m reelcrew captions examples/hello.html -o hello.srt
+python3 -m reelcrew captions examples/hello.html -o hello.vtt
+python3 -m reelcrew captions examples/hello.html --format vtt
+python3 -m reelcrew palette examples/hello.html
+python3 -m reelcrew palette examples/hello.html --format css -o palette.css
+python3 -m reelcrew chapters examples/hello.html
+python3 -m reelcrew chapters examples/hello.html -o chapters.ffmeta --min-gap 10
+python3 -m reelcrew transcript examples/hello.html
+python3 -m reelcrew transcript examples/hello.html -o transcript.md --title Hello
+python3 -m reelcrew shotlist examples/hello.html
+python3 -m reelcrew shotlist examples/hello.html -o shots.csv --kind text
+python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24 --settle 0.25
+python3 -m reelcrew batch batch.json --dry-run
+python3 -m reelcrew batch batch.json --json
+```
+
+## Scene format
+
+One `<section class="scene">` describes the canvas; child elements are
+timed shapes and text. Everything lives in `data-*` attributes, so scenes
+are readable and diffable, and rendering needs no JavaScript.
+
+```html
+<section class="scene" data-width="640" data-height="360" data-fps="24"
+         data-duration="3" data-background="#10131a">
+  <div data-kind="circle" data-start="0" data-end="3"
+       data-x="320" data-y="330" data-y2="150" data-r="46"
+       data-easing="ease-out" data-color="#f2c14e"></div>
+  <h1 data-kind="text" data-start="0.3" data-end="3" data-fade="0.4"
+      data-x="320" data-y="52" data-size="42" data-align="center"
+      data-color="#ffffff">HELLO REELCREW</h1>
+</section>
+```
+
+- Canvas: `data-width`, `data-height` (both even), `data-fps`,
+  `data-duration` (seconds), `data-background` (`#rgb` / `#rrggbb`).
+- Kinds: `rect` (`data-w`, `data-h`), `circle` (`data-r`, x/y is the
+  centre), `text` (inner text, `data-size`, `data-align` left/center/right).
+- Timing: `data-start` / `data-end` in seconds; an element is visible for
+  `start <= t < end`.
+- Motion: `data-x2` / `data-y2` end position, `data-easing`
+  linear/ease-in/ease-out/ease-in-out.
+- Look: `data-color`, `data-opacity` (0-1), `data-fade` (fade in/out
+  seconds).
+
+Invalid scenes fail with a plain error naming the element and attribute,
+before any rendering starts.
+
+## Quality check
+
+`python3 -m reelcrew check scene.html` goes one step further than
+parsing: it flags scenes that would render, but probably not as intended.
+Add `--json` for a machine-readable report, `--strict` to fail on
+warnings too.
+
+- **Errors** (the video would be wrong): an empty scene; an element
+  entirely off-canvas for its whole window (motion counts -- sweeping
+  into view is fine); `data-opacity="0"`; text using characters the
+  built-in font cannot draw (they would render as `?`); an element whose
+  time window contains no frame instant at the scene's fps, so it never
+  appears.
+- **Warnings** (probably a mistake, sometimes intentional): blank gaps in
+  the timeline where nothing is visible; a static hold longer than 5s
+  with no motion and no fade; the same text drawn over itself at the
+  same time; near-invisible opacity; an element coloured exactly like
+  the background; a fade so long the element never reaches full opacity;
+  text wider than the canvas.
+
+Exit codes: `0` = no errors (warnings alone still pass), `1` = errors
+found (or warnings, with `--strict`), `2` = command-line usage error.
+A scene that does not parse is reported as a single `invalid-scene`
+error, so `--json` always prints the same report shape.
+
+## Storyboard contact sheet
+
+`python3 -m reelcrew storyboard scene.html -o sheet.png` samples frames
+evenly across the scene and tiles them into one PNG grid, each thumbnail
+labelled with its frame number and timestamp on a dark bar. It is the
+fast way to judge a whole scene at a glance -- pacing, blank gaps, text
+timing -- before rendering or scrubbing a video. No `ffmpeg` needed: the
+PNG is written by a small standard-library encoder.
+
+- Sampling takes the midpoint of each equal segment of the duration, so
+  the first frame is never the (often empty) opening instant and the
+  last is never the exact end, where everything has already left.
+- Options: `--frames 6` (1-120), `--columns 3` (1-12, no more than the
+  frame count), `--thumb-width 320` (48-1920; thumbnails keep the scene's
+  aspect ratio and never upscale past the scene's own width).
+- Invalid options fail with a plain error and exit code `1`, before any
+  file is written.
+
+## Contact sheet of chosen moments
+
+`python3 -m reelcrew sheet scene.html -o sheet.png` is the reviewer's
+contact sheet: a PNG grid of exact frames -- every tile is a frame the
+film really contains, snapped to the frame grid like the still export,
+never an in-between picture -- for checking specific beats, cuts or
+caption cues side by side. No `ffmpeg` needed.
+
+```sh
+python3 -m reelcrew sheet scene.html -o sheet.png
+python3 -m reelcrew sheet scene.html -o sheet.png --count 12 --cols 4 --width 240
+python3 -m reelcrew sheet scene.html -o sheet.png --at 0.5,1.5,2.5 --captions subs.srt
+python3 -m reelcrew sheet scene.html -o sheet.png --at 0,2.9 --no-labels --gap 0
+```
+
+- Pick the tiles one way: `--count N` (default 9, 1-120, no more than
+  the scene's frame count) samples evenly -- segment midpoints snapped
+  to distinct frames -- or `--at SECONDS,...` names explicit instants,
+  each snapped to its containing frame; instants landing on the same
+  frame, or at/past the exact end (which has no frame), are errors.
+  Tiles keep the order given.
+- `--cols N` (1-12, no more than the tile count) sets the grid;
+  the default is near-square. `--width PX` (48-1920) is the tile width,
+  aspect ratio kept (default 320, or the scene width when smaller; an
+  explicit width may upscale). Shrinking area-averages like the still
+  export, so thin lines fade instead of vanishing; enlarging is
+  nearest-neighbour, so flat colours stay crisp.
+- Each tile is labelled `F<frame> <time>S` on a dark bar;
+  `--no-labels` gives a clean grid. `--gap PX` (0-64, default 8) sets
+  the margin/gutter and `--background COLOUR` the sheet colour behind
+  the tiles (default `#181a20`).
+- `--captions subs.srt` (with the usual `--caption-size`,
+  `--caption-position`, `--caption-margin`) burns each frame's cue
+  into its tile exactly as the MP4 does, so caption timing can be
+  reviewed on one sheet.
+- Everything is validated before any output is written, and the PNG
+  lands via a temporary file moved into place, so a failed export
+  never clobbers a previous sheet. Python API: `export_sheet()`,
+  `sheet_plan()`, `sheet_png()`, `parse_sheet_times()`, `SheetPlan`,
+  `SheetResult`, `SheetError`.
+
+## Single-frame still (poster / thumbnail)
+
+`python3 -m reelcrew frame scene.html -o poster.png` exports one
+chosen frame as a PNG -- the poster, thumbnail or social preview a
+published film needs. It comes from the same rasterizer as the MP4
+render, so the still is a frame the film really contains, never a
+re-render at an instant between frames. No `ffmpeg` needed.
+
+```sh
+python3 -m reelcrew frame scene.html -o poster.png
+python3 -m reelcrew frame scene.html -o poster.png --at 1.5
+python3 -m reelcrew frame scene.html -o poster.png --frame 36 --width 1280
+python3 -m reelcrew frame scene.html -o poster.png --fraction 0.5 --captions subs.srt
+```
+
+- Pick the frame one way (at most one selector): `--frame N` is frame
+  `N` itself (`0` is the first); `--at SECONDS` is the frame
+  containing that instant, snapped to the frame grid; `--fraction F`
+  (`0 <= F < 1`) is the frame at that fraction of the duration, so
+  `0.5` is halfway without arithmetic. With no selector the middle
+  frame is used -- the opening instant is often blank and the exact
+  end has already left, so `--at` at the duration and `--fraction 1`
+  are errors, not blank posters.
+- `--width PX` (16-3840) rescales keeping the aspect ratio; the
+  default is the scene's own width. Shrinking area-averages, so thin
+  lines fade instead of vanishing; enlarging is nearest-neighbour, so
+  flat colours and the bitmap font stay crisp.
+- `--captions subs.srt` (with the usual `--caption-size`,
+  `--caption-position`, `--caption-margin`) burns the cue for that
+  frame in exactly as the MP4 does, drawn at scene size before any
+  scaling -- a poster that matches the film, captions included.
+- Everything is validated before any output is written -- a frame
+  past the end, an instant outside the scene, two selectors, a bad
+  width, or captions timed past the film -- with a plain error and no
+  partial file; the PNG lands via a temporary file moved into place,
+  so a failed export never clobbers a previous still. Python API:
+  `export_still()`, `still_plan()`, `still_png()`, `scale_frame()`,
+  `StillPlan`, `StillResult`, `StillError`.
+
+## Animated GIF export
+
+`python3 -m reelcrew gif scene.html -o preview.gif` exports one scene
+as an animated GIF -- the preview that plays inline in READMEs,
+issues and chat with no player and no click. Frames come from the
+same rasterizer as the MP4 render, and the palette is built from the
+actual frames (ffmpeg `palettegen`/`paletteuse` in one pass), so flat
+scene colours stay exact instead of being forced into a generic web
+palette.
+
+```sh
+python3 -m reelcrew gif scene.html -o preview.gif
+python3 -m reelcrew gif scene.html -o preview.gif --width 480 --fps 12 --colors 128 --loop 0
+python3 -m reelcrew gif scene.html -o clip.gif --start 1.5 --duration 2 --dither none
+```
+
+- Defaults are preview-sized, because GIFs grow fast: `--fps` is a
+  cap (default 15, never above the scene's own fps -- no invented
+  frames) and `--width` defaults to the scene width capped at 640px,
+  aspect ratio kept. An explicit width (16-1920) may upscale.
+- `--loop N` is the GIF loop count: `0` (the default) loops forever.
+  `--colors N` caps the palette at 2-256 colours (fewer colours make
+  a smaller file); `--dither` is `sierra2_4a` (the default), `bayer`,
+  `floyd_steinberg`, or `none` (best for flat colours).
+- `--start SECONDS` / `--duration SECONDS` trim a window out of the
+  scene; the window must fit inside the scene.
+- Everything is validated before any output is written -- bad fps,
+  width, loop, colours, dither, or a trim window running past the
+  scene end, or a GIF over 3600 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into place
+  only on success, so a failed export never clobbers a previous GIF.
+  Python API: `export_gif()`, `gif_plan()`, `build_gif_command()`,
+  `GifPlan`, `GifResult`, `GifError`.
+
+## Animated WebP export
+
+`python3 -m reelcrew webp scene.html -o preview.webp` exports one
+scene as an animated WebP -- the modern inline preview: it plays in
+browsers, READMEs and chat like a GIF, but with true colour instead
+of a 256-colour palette and typically a much smaller file. Frames
+come from the same rasterizer as the MP4 render, encoded with
+ffmpeg's `libwebp_anim`.
+
+```sh
+python3 -m reelcrew webp scene.html -o preview.webp
+python3 -m reelcrew webp scene.html -o preview.webp --width 480 --fps 12 --quality 90
+python3 -m reelcrew webp scene.html -o clip.webp --lossless --start 1.5 --duration 2
+python3 -m reelcrew webp scene.html -o clip.webp --captions subs.srt
+```
+
+- Defaults are preview-sized but less stingy than GIF, because WebP
+  compresses far better: `--fps` is a cap (default 24, never above
+  the scene's own fps -- no invented frames) and `--width` defaults
+  to the scene width capped at 960px, aspect ratio kept. An explicit
+  width (16-1920) may upscale.
+- `--quality N` is 0-100 (default 80; higher is sharper and larger).
+  `--lossless` keeps every pixel exact -- quality then sets
+  compression effort only, and the preset is not passed, because
+  libwebp presets reset the lossless flag and would silently make
+  the export lossy. `--preset` picks libwebp's content tuning:
+  `drawing` (default, flat shapes and text), `photo`, `picture`,
+  `icon`, `text`, `default` or `none`.
+- `--loop N` is the animation loop count: `0` (the default) loops
+  forever. `--start SECONDS` / `--duration SECONDS` trim a window
+  out of the scene; the window must fit inside the scene.
+- `--captions subs.srt` (plus the usual caption options) burns each
+  frame's cue into the animation exactly as the MP4 does; captions
+  timed past the scene end are an error.
+- Everything is validated before any output is written -- bad fps,
+  width, loop, quality, preset, or a trim window running past the
+  scene end, or a WebP over 3600 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into place
+  only on success, so a failed export never clobbers a previous
+  WebP. Python API: `export_webp()`, `webp_plan()`,
+  `build_webp_command()`, `WebpPlan`, `WebpResult`, `WebpError`.
+
+## Animated PNG (APNG) export
+
+`python3 -m reelcrew apng scene.html -o preview.apng` exports one
+scene as an animated PNG -- the lossless inline preview: it plays in
+browsers and chat like a GIF, but every frame is a true-colour PNG,
+so there is no 256-colour palette and no lossy artefacts, and a
+viewer that does not animate it still shows the first frame as an
+ordinary PNG. Frames come from the same rasterizer as the MP4
+render, encoded with ffmpeg's `apng` encoder.
+
+```sh
+python3 -m reelcrew apng scene.html -o preview.apng
+python3 -m reelcrew apng scene.html -o preview.apng --width 480 --fps 12 --compression 9
+python3 -m reelcrew apng scene.html -o clip.apng --start 1.5 --duration 2 --loop 3
+python3 -m reelcrew apng scene.html -o clip.apng --captions subs.srt
+```
+
+- Defaults are GIF-sized, because lossless PNG frames grow fast:
+  `--fps` is a cap (default 15, never above the scene's own fps --
+  no invented frames) and `--width` defaults to the scene width
+  capped at 640px, aspect ratio kept. An explicit width (16-1920)
+  may upscale.
+- `--compression N` is the zlib effort per frame, 0-9 (default 6):
+  higher is smaller and slower and never changes a pixel -- APNG is
+  always lossless.
+- `--loop N` means the same as in the GIF and WebP exports: `0`
+  (the default) loops forever and `N` loops N more times after the
+  first play (written as N + 1 in APNG's play-count field, so the
+  largest loop is 65534). `--start SECONDS` / `--duration SECONDS`
+  trim a window out of the scene; the window must fit inside the
+  scene.
+- `--captions subs.srt` (plus the usual caption options) burns each
+  frame's cue into the animation exactly as the MP4 does; captions
+  timed past the scene end are an error.
+- Everything is validated before any output is written -- bad fps,
+  width, loop, compression, or a trim window running past the scene
+  end, or an APNG over 3600 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into place
+  only on success, so a failed export never clobbers a previous
+  APNG. Python API: `export_apng()`, `apng_plan()`,
+  `build_apng_command()`, `ApngPlan`, `ApngResult`, `ApngError`.
+
+## Animated AVIF export
+
+`python3 -m reelcrew avif scene.html -o preview.avif` exports one
+scene as an animated AVIF -- AV1 compression in an image container,
+so it plays in modern browsers like a GIF or WebP but typically far
+smaller than either at the same quality, with true colour instead
+of a 256-colour palette. The trade-off is encode time: AV1 is slow
+to encode, which is why `--speed` exists. Frames come from the
+same rasterizer as the MP4 render, encoded with ffmpeg's
+`libaom-av1` at full-chroma 4:4:4, so flat colour and text edges
+stay crisp (and odd output sizes stay legal).
+
+```sh
+python3 -m reelcrew avif scene.html -o preview.avif
+python3 -m reelcrew avif scene.html -o preview.avif --width 480 --fps 12 --crf 24
+python3 -m reelcrew avif scene.html -o clip.avif --start 1.5 --duration 2 --loop 3
+python3 -m reelcrew avif scene.html -o clip.avif --captions subs.srt --json
+```
+
+- Defaults match WebP's, because AVIF compresses so well: `--fps`
+  is a cap (default 24, never above the scene's own fps -- no
+  invented frames) and `--width` defaults to the scene width
+  capped at 960px, aspect ratio kept. An explicit width (16-1920)
+  may upscale.
+- `--crf N` is the constant-quality target, 0-63 (default 32):
+  lower is sharper and larger, and 0 is lossless. `--speed N` is
+  the encode speed, 0-8 (default 6): higher is faster and a little
+  larger, lower squeezes harder and is much slower.
+- `--loop N` means the same as in the other preview exports: `0`
+  (the default) loops forever and `N` loops N more times after the
+  first play. `--start SECONDS` / `--duration SECONDS` trim a
+  window out of the scene; the window must fit inside the scene.
+- `--captions subs.srt` (plus the usual caption options) burns each
+  frame's cue into the animation exactly as the MP4 does; captions
+  timed past the scene end are an error. `--json` prints the export
+  summary (or the error) as JSON.
+- Everything is validated before any output is written -- bad fps,
+  width, loop, crf, speed, or a trim window running past the scene
+  end, or an AVIF over 3600 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous AVIF, and the scene file itself is never overwritten.
+  Python API: `export_avif()`, `avif_plan()`,
+  `build_avif_command()`, `AvifPlan`, `AvifResult`, `AvifError`.
+
+## WebM film export
+
+`python3 -m reelcrew webm scene.html -o film.webm` exports one
+scene as a WebM film -- VP9 video in the open web-native
+container, so it plays directly in browsers and typically comes
+out smaller than the MP4 at the same quality, which makes it the
+natural file for embedding a scene in a page. Unlike the looping
+image previews it is a film: it keeps the scene's own frame rate
+and size by default, and it can carry an audio track (encoded as
+Opus) and burned-in captions, exactly as the MP4 render does.
+Frames come from the same rasterizer as the MP4, encoded with
+ffmpeg's `libvpx-vp9` at `yuv420p`, the pixel format browsers
+expect.
+
+```sh
+python3 -m reelcrew webm scene.html -o film.webm
+python3 -m reelcrew webm scene.html -o film.webm --width 960 --fps 24 --crf 24
+python3 -m reelcrew webm scene.html -o clip.webm --start 1.5 --duration 2 --lossless
+python3 -m reelcrew webm scene.html -o film.webm --audio music.mp3 --captions subs.srt --json
+```
+
+- `--fps` is a cap (default: the scene's own fps, never above it
+  -- no invented frames) and `--width` defaults to the scene
+  width, aspect ratio kept; an explicit width (16-3840) may
+  upscale. Both output dimensions are rounded down to even
+  numbers, which `yuv420p` requires. `--start SECONDS` /
+  `--duration SECONDS` trim a window out of the scene; the window
+  must fit inside the scene.
+- `--crf N` is the constant-quality target, 0-63 (default 31):
+  lower is sharper and larger. `--lossless` encodes every pixel
+  exactly instead (it cannot be combined with `--crf`).
+  `--speed N` is the encode speed, 0-8 (default 4): higher is
+  faster and a little larger.
+- `--audio music.mp3` (plus the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options) muxes one
+  track into the film as Opus at `--audio-bitrate` kbit/s
+  (32-320, default 128), trimmed, padded with silence or looped
+  to the exported window exactly as in the MP4; without it the
+  WebM is silent. `--captions subs.srt` burns each frame's cue
+  into the picture; captions timed past the scene end are an
+  error. `--json` prints the export summary (or the error) as
+  JSON.
+- Everything is validated before any output is written -- bad
+  fps, width, crf, speed or audio bitrate, a trim window running
+  past the scene end, or a WebM over 18000 frames -- with a plain
+  error and no partial file. The encode goes to a temporary file
+  moved into place only on success, so a failed export never
+  clobbers a previous WebM, and the scene file itself is never
+  overwritten. Python API: `export_webm()`, `webm_plan()`,
+  `build_webm_command()`, `WebmPlan`, `WebmResult`, `WebmError`.
+
+## ProRes MOV editing export
+
+`python3 -m reelcrew mov scene.html -o film.mov` exports one
+scene as a ProRes MOV -- the frame-exact editing intermediate
+DaVinci Resolve, Premiere Pro, Final Cut and CapCut desktop cut
+with. Every frame is stored on its own (intra-frame), so the
+file scrubs, trims and re-encodes on a timeline without the
+quality loss a delivery codec (MP4/WebM) would cost; export
+delivery files from the editor afterwards. Like the MP4 and
+WebM it is a film, not a looping preview: it keeps the scene's
+own frame rate and size by default, and it can carry an audio
+track (stored as uncompressed PCM, the timeline standard) and
+burned-in captions, exactly as the MP4 render does. Frames come
+from the same rasterizer as the MP4, encoded with ffmpeg's
+`prores_ks` at 10-bit.
+
+```sh
+python3 -m reelcrew mov scene.html -o film.mov
+python3 -m reelcrew mov scene.html -o film.mov --profile lt --width 960 --fps 24
+python3 -m reelcrew mov scene.html -o clip.mov --start 1.5 --duration 2 --profile 4444
+python3 -m reelcrew mov scene.html -o film.mov --audio music.mp3 --captions subs.srt --json
+```
+
+- `--profile NAME` picks the ProRes flavour (default `hq`, the
+  high-quality master most timelines want): `proxy` and `lt`
+  are the small offline-editing profiles, `standard` the
+  everyday one, and `4444` / `4444xq` keep full 4:4:4 chroma
+  (no colour subsampling, so coloured text edges stay exact)
+  at the largest sizes. The 4:2:2 profiles encode as 10-bit
+  `yuv422p10le`, the 4444 profiles as 10-bit `yuv444p10le`.
+- `--fps` is a cap (default: the scene's own fps, never above
+  it -- no invented frames) and `--width` defaults to the scene
+  width, aspect ratio kept; an explicit width (16-3840) may
+  upscale. Both output dimensions are rounded down to even
+  numbers, which 4:2:2 chroma requires. `--start SECONDS` /
+  `--duration SECONDS` trim a window out of the scene; the
+  window must fit inside the scene.
+- `--audio music.mp3` (plus the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options) muxes one
+  track into the film as PCM (stereo, 48 kHz), trimmed, padded
+  with silence or looped to the exported window exactly as in
+  the MP4; without it the MOV is silent. `--captions subs.srt`
+  burns each frame's cue into the picture; captions timed past
+  the scene end are an error. `--json` prints the export
+  summary (or the error) as JSON.
+- Everything is validated before any output is written -- bad
+  fps, width or profile, a trim window running past the scene
+  end, or a MOV over 18000 frames -- with a plain error and no
+  partial file. The encode goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous MOV, and the scene file itself is never overwritten.
+  Python API: `export_mov()`, `mov_plan()`,
+  `build_mov_command()`, `MovPlan`, `MovResult`, `MovError`,
+  `MOV_PROFILES`.
+
+## Soundtrack export
+
+`python3 -m reelcrew soundtrack scene.html -o film.wav --audio
+music.mp3` exports the scene's fitted soundtrack on its own --
+the exact music/voice bed as it sits under the film, already
+trimmed, padded with silence (or looped), volume-adjusted and
+faded to the scene's length, for an editor, a podcast cut, a
+loudness check or a separate upload. With no `--audio` it
+exports digital silence of exactly the scene's length: a sync
+placeholder an editor can lay under the picture and replace,
+aligned from sample zero.
+
+```sh
+python3 -m reelcrew soundtrack scene.html -o film.wav --audio music.mp3
+python3 -m reelcrew soundtrack scene.html -o film.flac --audio music.mp3 --bit-depth 24 --title "Main Theme"
+python3 -m reelcrew soundtrack scene.html -o film.mp3 --audio voice.wav --channels 1 --bitrate 128
+python3 -m reelcrew soundtrack scene.html -o silence.wav
+```
+
+- The format comes from the output extension: `.wav`
+  (uncompressed PCM, the editing/mastering standard), `.flac`
+  (lossless, roughly half the size) or `.mp3` (small lossy file
+  for sharing). `--format` may name it explicitly but must
+  agree with the extension, so a file never lies about what it
+  contains.
+- `--bit-depth 16|24` (default 16) belongs to WAV/FLAC and
+  `--bitrate KBPS` (32-320, default 192) to MP3; giving one to
+  the wrong format is an error, never silently ignored.
+  `--sample-rate HZ` defaults to 48000, the video standard
+  (8000-192000 from the usual rates; MP3 at most 48000), and
+  `--channels 1|2` defaults to stereo -- mono suits a voice
+  track. `--title TEXT` is stored as file metadata.
+- `--audio music.mp3` takes the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options, fitted to
+  the exported window exactly as in the MP4; `--start SECONDS`
+  / `--duration SECONDS` trim a window out of the scene, and
+  the soundtrack spans that window sample-exactly. `--json`
+  prints the export summary (or the error) as JSON.
+- Everything is validated before any output is written -- bad
+  format, sample rate, channels, depth/bitrate combination, a
+  trim window running past the scene end, fades longer than
+  the window, or a soundtrack over an hour -- with a plain
+  error and no partial file. The encode goes to a temporary
+  file moved into place only on success, so a failed export
+  never clobbers a previous soundtrack, the source audio file,
+  or the scene file itself. Python API: `export_soundtrack()`,
+  `soundtrack_plan()`, `build_soundtrack_command()`,
+  `infer_soundtrack_format()`, `SoundtrackPlan`,
+  `SoundtrackResult`, `SoundtrackError`, `SOUNDTRACK_FORMATS`,
+  `SOUNDTRACK_SAMPLE_RATES`.
+
+
+## Waveform export
+
+`python3 -m reelcrew waveform scene.html -o film-wave.png --audio
+music.mp3` draws the scene's fitted soundtrack as a PNG -- the
+exact track as it sits under the film (trimmed, padded with
+silence or looped, volume-adjusted and faded to the scene, or
+to a `--start`/`--duration` trim window), for a README, a
+review note, or spotting where the voice/music lands against
+the picture. With no `--audio` it draws the silence placeholder:
+a flat centre line of exactly the scene's length.
+
+```sh
+python3 -m reelcrew waveform scene.html -o film-wave.png --audio music.mp3
+python3 -m reelcrew waveform scene.html -o film-wave.png --audio voice.wav --channels 2 --normalize
+python3 -m reelcrew waveform scene.html -o film-wave.png --audio music.mp3 --style envelope --markers chapters
+python3 -m reelcrew waveform silence.html -o silence-wave.png --width 800 --height 160
+```
+
+- `--width PX` (64-8000, default 1200) and `--height PX`
+  (32-2000, default 240) size the picture; each pixel column
+  shows the min/max sample range that falls in it
+  (`--style bars`, the default) or a symmetric peak outline
+  (`--style envelope`), with a paler RMS overlay unless
+  `--no-rms`. `--channels 1` (default) draws one mono mixdown
+  lane, `--channels 2` left/right lanes.
+- The scale is absolute by default -- full height is digital
+  full scale, so a quiet track looks quiet and a clipping one
+  (volume above 1) flattens at the edges; `--normalize`
+  stretches the loudest sample to full height instead.
+  `--background`, `--color` and `--marker-color` take `#rgb` /
+  `#rrggbb` / basic colour names.
+- `--markers both` (default) draws chapter markers
+  (full-height lines with titles, derived exactly as the
+  chapters export derives them) and caption markers (shorter
+  lines at each subtitle cue's start); `chapters`, `captions`
+  and `none` narrow that, and a scene with no timed text
+  simply draws none. Time labels sit under the wave unless
+  `--no-labels`.
+- `--audio music.mp3` takes the usual `--audio-volume`,
+  `--audio-fade-in/out` and `--audio-loop` options, fitted to
+  the exported window exactly as in the MP4 and the soundtrack
+  export. `--json` prints the export summary (peak, RMS,
+  silence, marker list) or the error as JSON.
+- Everything is validated before any output is written -- bad
+  size, channels, style, markers or colour, a trim window
+  running past the scene end, fades longer than the window, or
+  a waveform over an hour -- with a plain error and no partial
+  file. The PNG lands via a temporary file moved into place
+  only on success, so a failed export never clobbers a
+  previous waveform, the source audio file, or the scene file
+  itself. Python API: `export_waveform()`, `waveform_plan()`,
+  `build_waveform_command()`, `peaks_from_pcm()`,
+  `draw_waveform()`, `WaveformPlan`, `WaveformResult`,
+  `WaveformMarker`, `WaveformError`, `WAVEFORM_STYLES`,
+  `WAVEFORM_MARKERS`.
+
+## Loudness measurement
+
+`python3 -m reelcrew loudness scene.html --audio music.mp3`
+measures the scene's fitted soundtrack -- the exact track as
+it sits under the film (trimmed, padded with silence or
+looped, volume-adjusted and faded to the scene, or to a
+`--start`/`--duration` trim window) -- so a mix can be checked
+against a platform target before uploading. With no `--audio`
+it measures the exact-length silence placeholder and reports
+honestly silent numbers (loudness/dBFS values are null in
+JSON, never a fake floor).
+
+```sh
+python3 -m reelcrew loudness scene.html --audio music.mp3 --target -16
+python3 -m reelcrew loudness scene.html -o loudness.json --audio music.mp3 --json
+python3 -m reelcrew loudness scene.html -o loudness.txt --audio voice.wav --channels 1
+python3 -m reelcrew loudness scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- Integrated loudness in LUFS is K-weighted with absolute
+  (-70 LUFS) and relative (-10 LU) gating over 400 ms blocks
+  in the spirit of ITU-R BS.1770 -- an approximation (mono/
+  left/right weights of 1.0, no surround weighting) that
+  tracks a broadcast meter closely for mono/stereo.
+  Momentary (400 ms) and short-term (3 s) maxima come with it.
+- RMS and sample peak (linear and dBFS), a true-peak estimate
+  from 4x cubic interpolation between samples, crest factor,
+  and per-channel RMS/peak/true-peak/DC-offset/clipped counts.
+  Silence is the share of the window in runs of at least
+  50 ms under `--silence-threshold DBFS` (default -60, so a
+  loud tone's zero crossings never count), with longest,
+  leading and trailing silent runs -- the padded tail of a
+  short track shows up there. Clipped samples (at/over 0.999
+  full scale) are counted overall and per channel.
+- `--target LUFS` (-70..0) adds the gain that would hit the
+  target and the true peak that gain would produce, so a
+  too-quiet mix and a would-clip fix are both visible.
+  `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000. The report prints as text, as JSON with `--json`,
+  and/or to a `-o` report file (`.json` or `.txt`).
+- Everything is validated before any output is written -- bad
+  channels, sample rate, threshold, target, a trim window
+  running past the scene end, fades longer than the window,
+  or a window over an hour -- with a plain error and no
+  partial file. Decoding is the only ffmpeg step; measuring
+  is a streaming pure-Python pass that keeps only 100 ms block
+  energies, so long windows never buffer the whole track.
+  The report lands via a temporary file moved into place only
+  on success, so a failed measurement never clobbers a
+  previous report, the source audio file, or the scene file
+  itself. Python API: `measure_loudness()`, `measure_pcm()`,
+  `loudness_plan()`, `build_loudness_command()`,
+  `format_loudness_report()`, `infer_report_format()`,
+  `LoudnessPlan`, `LoudnessResult`, `ChannelStats`,
+  `LoudnessError`, `LOUDNESS_REPORT_FORMATS`,
+  `LOUDNESS_SAMPLE_RATES`.
+
+
+## Loudness-normalized soundtrack export
+
+`python3 -m reelcrew normalize scene.html -o film.wav --audio
+music.mp3` exports the scene's fitted soundtrack -- the exact
+track as it sits under the film (trimmed, padded with silence
+or looped, volume-adjusted and faded to the scene, or to a
+`--start`/`--duration` trim window) -- loudness-normalized to
+a target integrated loudness, so the file lands at a
+platform level without a separate mastering step. With no
+`--audio` it exports the exact-length silence placeholder
+unchanged: no gain can normalize silence, so the gain is
+0 dB and the loudness numbers are null, never a fake floor.
+
+```sh
+python3 -m reelcrew normalize scene.html -o film.wav --audio music.mp3
+python3 -m reelcrew normalize scene.html -o film.mp3 --audio music.mp3 --target -16 --true-peak-ceiling -2
+python3 -m reelcrew normalize scene.html -o voice.flac --audio voice.wav --channels 1 --bit-depth 24 --json
+python3 -m reelcrew normalize scene.html -o silence.wav
+```
+
+- `--target LUFS` (-70..0, default -14, the level most
+  streaming/video platforms aim for) is measured on the
+  fitted track exactly as the loudness command measures it
+  (K-weighted, gated, approximate LUFS), and one constant
+  gain -- target minus measured -- is applied after the
+  fitting, so fades keep their shape.
+- `--true-peak-ceiling DBTP` (alias `--ceiling`, -20..0,
+  default -1) caps that gain so the estimated true peak
+  after it never exceeds the ceiling: a quiet-but-peaky
+  track is lifted only as far as its peaks allow, and peaks
+  already over the ceiling are pulled down to it. The
+  summary says whether the ceiling capped the gain
+  (`capped yes/no`, `gain_capped` in JSON), with the
+  measured loudness before, the estimated loudness after
+  (measured plus gain; a lossy MP3 encode can nudge peaks
+  slightly), the applied gain in dB, and the true peak
+  before/after estimate.
+- The format comes from the output extension -- `.wav`,
+  `.flac` or `.mp3`, as in the soundtrack export, with the
+  same `--format` (must agree with the extension),
+  `--bit-depth 16|24` (WAV/FLAC), `--bitrate KBPS` (32-320,
+  MP3), `--channels 1|2` (default stereo), `--title TEXT`
+  metadata and `--json` summary/error options.
+  `--sample-rate HZ` defaults to 48000 and takes the
+  loudness command's rates, since the track is measured at
+  the rate it is exported at.
+- Everything is validated before any output is written --
+  bad format, target, ceiling, sample rate, channels,
+  depth/bitrate combination, a trim window running past the
+  scene end, or fades longer than the window -- with a
+  plain error and no partial file. The encode goes to a
+  temporary file moved into place only on success, so a
+  failed export never clobbers a previous file, the source
+  audio file, or the scene file itself. Python API:
+  `export_normalized()`, `normalize_plan()`,
+  `build_normalize_command()`, `gain_for_target()`,
+  `NormalizePlan`, `NormalizeResult`, `NormalizeError`,
+  `NORMALIZE_FORMATS`, `NORMALIZE_SAMPLE_RATES`,
+  `DEFAULT_TARGET_LUFS`, `DEFAULT_TRUE_PEAK_CEILING_DB`.
+
+
+## Animated SVG export
+
+`python3 -m reelcrew svg scene.html -o preview.svg` exports one
+scene as an animated SVG -- the scene kept as shapes and real text
+instead of pixels, so it stays sharp at any size, weighs almost
+nothing next to a raster preview, and plays inline in a browser
+or a README with no JavaScript and no ffmpeg. Each element
+carries SMIL animations for its timed window, its fades, and its
+motion (the scene easings reproduced exactly as SMIL splines, no
+sampling). Text uses the viewer's sans-serif, anchored like the
+rasterizer and stretched to the bitmap renderer's exact width,
+so layout matches the MP4. A viewer without SMIL still shows the
+first frame, never a blank page.
+
+```sh
+python3 -m reelcrew svg scene.html -o preview.svg
+python3 -m reelcrew svg scene.html -o preview.svg --width 1280 --loop 3
+python3 -m reelcrew svg scene.html -o poster.svg --at 1.5 --transparent
+python3 -m reelcrew svg scene.html --title "My scene" > preview.svg
+```
+
+- `--width PX` sets the displayed width (16-3840, aspect ratio
+  kept, may upscale); the `viewBox` stays at the scene's native
+  size, so the file scales cleanly either way. `--loop N` matches
+  the other previews: `0` (the default) loops forever and `N`
+  loops N more times after the first play, then freezes on the
+  final frame.
+- `--at SECONDS` exports a static snapshot of one instant
+  instead of an animation -- a vector poster, elements at their
+  positions and opacities then (`--loop` does not apply).
+  `--transparent` omits the background rect for compositing over
+  a page, and `--title TEXT` sets the accessible title (default
+  `reelcrew scene`). Without `-o` the SVG prints to stdout;
+  `--json` prints the export summary (or the error) as JSON and
+  needs `-o`.
+- Everything is validated before any output is written -- bad
+  width, loop, `--at` outside the scene, or a non-`.svg` output
+  -- with a plain error and no partial file. The write goes to a
+  temporary file moved into place only on success, so a failed
+  export never clobbers a previous SVG, and the scene file
+  itself is never overwritten. Python API: `export_svg()`,
+  `build_svg()`, `svg_plan()`, `SvgPlan`, `SvgResult`,
+  `SvgError`.
+
+## Frame-sequence export
+
+`python3 -m reelcrew frames scene.html -o frames.zip` exports one
+scene as a numbered PNG sequence -- `frame_000001.png`,
+`frame_000002.png`, ... -- for handing a shot to another editor,
+feeding a frame-by-frame tool, or inspecting exactly what the film
+contains. An output ending in `.zip` is one archive; any other
+output is a folder the frames are written into. Either way a
+`manifest.json` travels with the frames, recording the size, frame
+rate, trim window and each frame's scene time, so the sequence
+stays self-describing after it leaves reelcrew. PNG is lossless,
+so every frame is a frame the film really contains.
+
+```sh
+python3 -m reelcrew frames scene.html -o frames.zip
+python3 -m reelcrew frames scene.html -o frames --fps 12 --width 480
+python3 -m reelcrew frames scene.html -o clip.zip --start 1.5 --duration 2 --prefix shot
+python3 -m reelcrew frames scene.html -o frames.zip --captions subs.srt --json
+```
+
+- Defaults are frame-exact, unlike the previews: `--fps` defaults
+  to the scene's own frame rate and `--width` to the scene width.
+  `--fps` is a cap (never above the scene's own fps -- no invented
+  frames); an explicit width (16-3840) keeps the aspect ratio and
+  may upscale, area-averaged when shrinking and nearest-neighbour
+  when enlarging, exactly like the still export.
+- `--start SECONDS` / `--duration SECONDS` trim a window out of the
+  scene; the window must fit inside it. `--prefix NAME` renames the
+  frames (`shot_000001.png`, ...); numbering is 1-based and
+  zero-padded to at least six digits. `--captions subs.srt` (plus
+  the usual caption options) burns each frame's cue in exactly as
+  the MP4 does; captions timed past the scene end are an error.
+  `--json` prints the export summary (or the error) as JSON.
+- The zip is deterministic -- fixed entry timestamps, so the same
+  scene with the same options produces the same archive bytes.
+  Everything is validated before any output is written -- bad fps,
+  width, prefix or trim window, a sequence over 10000 frames, or
+  an output that would overwrite the scene -- with a plain error
+  and no partial sequence. The result lands via a temporary
+  file/folder moved into place only on success, so a failed export
+  never clobbers a previous one, and a folder target that already
+  contains files is refused rather than merged into, so stale
+  frames can never survive into a new sequence. No `ffmpeg`
+  needed. Python API: `export_frames()`, `frames_plan()`,
+  `frame_name()`, `FramesPlan`, `FramesResult`, `FramesError`.
+
+## Sprite-sheet atlas export
+
+`python3 -m reelcrew spritesheet scene.html -o atlas.png` tiles the
+sampled frames into ONE PNG atlas and writes `atlas.json` beside it
+mapping each frame's rectangle (x, y, width, height) and scene time
+-- the shape game engines, web animation, and thumbnail strips
+consume. Sampling matches the frame-sequence export (scene fps by
+default, `--fps` caps never above it, `--width` per frame keeping
+aspect, `--start`/`--duration` trim, `--captions` burn-in);
+`--columns` fixes the grid (default near-square) and `--padding PX`
+adds background-filled gaps between tiles to stop texture bleeding.
+The atlas is capped at about 64 megapixels with a plain error
+instead of a giant allocation. Both files land atomically, the
+output must end in `.png`, overwriting the scene is refused, and
+`--json` prints the summary (or the error). No ffmpeg needed.
+
+## Multi-scene timelines
+
+`python3 -m reelcrew timeline timeline.json -o film.mp4` joins several
+scenes into one MP4. The timeline is a small JSON file; scene paths are
+resolved relative to the timeline file's own folder (not where you run
+the command), so a project folder can be moved as a whole.
+
+```json
+{
+  "crossfade": 0.5,
+  "scenes": [
+    {"file": "intro.html", "duration": 2},
+    {"file": "main.html"},
+    "outro.html"
+  ]
+}
+```
+
+- Each entry is a scene path string, or an object with `file` plus
+  optional `duration` and `crossfade`.
+- `duration` overrides how long the scene plays; its animation is
+  time-scaled proportionally to fit, so the whole scene still shows
+  (a 3s scene at `"duration": 6` plays at half speed). Default: the
+  scene's own duration.
+- `crossfade` is the seconds spent fading from that scene into the
+  next; the top-level value is the default for every join and a
+  per-scene value overrides it (0 = hard cut, the default). During a
+  crossfade the outgoing tail and incoming head play together and
+  blend, so the total runtime is the scene durations summed minus the
+  crossfades.
+- All scenes must be the same width and height. An optional top-level
+  `fps` sets the output frame rate (default: the first scene's fps;
+  scenes with a different fps are sampled by time).
+- A bare JSON list of entries works as shorthand for
+  `{"scenes": [...]}` with hard cuts.
+- Everything is validated before any output is written -- missing
+  files, an empty scene list, bad durations, a crossfade as long as a
+  neighbouring scene, mismatched sizes -- with a plain error naming
+  the offending scene. Python API: `load_timeline()`,
+  `parse_timeline()`, `render_timeline()`, `blend_frames()`,
+  `Timeline`, `TimelineEntry`, `TimelineResult`, `TimelineError`.
+
+### Traveller handoffs
+
+When an object (a product, a character, a shape) passes from one scene
+into the next, declare the values that describe it on both sides of the
+join, and reelcrew checks they match before rendering:
+
+```json
+{
+  "handoff_tolerance": 0.5,
+  "scenes": [
+    {"file": "intro.html", "exit": {"x": 620, "y": 180, "scale": 1}},
+    {"file": "main.html", "arrival": {"x": 620, "y": 180, "scale": 1}}
+  ]
+}
+```
+
+- `exit` is the traveller as it leaves a scene, `arrival` as it enters
+  the next; keys are your own names (`x`, `rotation`, `speed`,
+  `opacity`...) and values must be numbers.
+- A value missing on one side, or differing by more than
+  `handoff_tolerance` (default `0.000001`), fails with an error naming
+  the join and both values -- the traveller cannot visibly jump at the
+  cut. Joins where neither scene declares values are not checked.
+- Python API: `validate_handoffs()`, `Handoff`, `HandoffReport`, plus
+  `Timeline.handoffs()` / `Timeline.handoff_report()`.
+
+## Batch rendering
+
+`python3 -m reelcrew batch batch.json` renders many scenes to many
+MP4s from one JSON manifest -- a whole set of films in one run,
+instead of one command per film. Paths resolve relative to the
+manifest file's own folder (like timeline paths), so a project
+folder can be moved as a whole.
+
+```json
+{
+  "defaults": {"fps": 24, "width": 640},
+  "jobs": [
+    {"name": "intro", "scene": "intro.html", "output": "out/intro.mp4"},
+    {"scene": "main.html", "output": "out/main.mp4", "duration": 4,
+     "audio": {"file": "music.mp3", "volume": 0.8, "fade_out": 1},
+     "captions": {"file": "subs.srt", "position": "bottom"}}
+  ]
+}
+```
+
+- Each job needs `scene` and `output` (which must end in `.mp4`);
+  `name` is an optional unique label for reports. A bare JSON list
+  of jobs works as shorthand for `{"jobs": [...]}`. At most 256
+  jobs per manifest.
+- Per-job options: `fps` (whole number 1-60; the scene is sampled
+  by time at the new rate), `width` (even, 16-3840; aspect ratio
+  kept, height rounded to even, area-averaged shrinking and
+  nearest-neighbour enlarging like the still export), and
+  `duration` (seconds; the scene's animation is time-scaled to
+  fit, as in a timeline). Defaults are the scene's own fps, width
+  and duration.
+- `audio` and `captions` take the same options as `render` /
+  `timeline`, as a path string or an object, fitted to that job's
+  film length (captions are burned in at the output size).
+- `defaults` may set `fps` / `width` / `duration` / `audio` /
+  `captions` for every job; a job's own value wins. `audio` and
+  `captions` objects merge key by key (a default volume plus a
+  per-job file works), and `"audio": null` / `"captions": null`
+  turns a default track off for one job.
+- **Every job is validated before any rendering starts** -- missing
+  or unparseable scenes, missing audio/caption files, bad options,
+  captions timed past the film, audio fades longer than the film,
+  duplicate outputs or names, an output that would overwrite any
+  input file or the manifest itself, unknown keys -- and all
+  problems found are reported together, each naming its job, so
+  one fix-and-rerun cycle can clear the whole list. Exit code `1`
+  means nothing was written.
+- Rendering is all-or-nothing: each film is encoded to a temporary
+  file beside its output, and all of them are moved into place
+  only after every job succeeds, so a failed batch leaves every
+  previous output untouched and no temporary files behind.
+- `--dry-run` validates every job and prints the plan (scene,
+  output, size, fps, frames, duration per job) while writing
+  nothing -- no outputs, no folders, and no ffmpeg needed.
+  `--json` prints the summary machine-readably (per-job status
+  `planned` or `written`, sizes, and totals), and with `--json` an
+  error is printed as JSON too (`{"ok": false, ...}`), still with
+  exit code `1`. Python API: `load_batch()`, `parse_batch()`,
+  `render_batch(source, dry_run=False)`, `Batch`, `BatchJob`,
+  `BatchResult`, `BatchJobResult`, `BatchError`.
+
+## Audio tracks
+
+Both `render` and `timeline` take one audio track -- music or voice --
+muxed into the MP4 as AAC:
+
+```sh
+python3 -m reelcrew render scene.html -o film.mp4 --audio music.mp3 \
+    --audio-volume 0.8 --audio-fade-in 0.5 --audio-fade-out 1
+python3 -m reelcrew timeline timeline.json -o film.mp4 \
+    --audio music.mp3 --audio-loop
+```
+
+- The track is fitted to the film exactly: longer audio is trimmed,
+  shorter audio is padded with silence, and `--audio-loop` repeats it
+  until the film ends instead of padding. For a timeline the length
+  is the total runtime (scene durations minus crossfade overlaps).
+- `--audio-volume` is 0-2 (1 = unchanged, the default).
+  `--audio-fade-in` / `--audio-fade-out` are seconds; the fade-out is
+  anchored to the end of the film, so it lands correctly even when
+  the source file is shorter than the film.
+- A timeline JSON may declare the track instead, with the file
+  resolved relative to the timeline file like scene paths; the CLI
+  options override it:
+
+  ```json
+  {"scenes": ["intro.html", "main.html"],
+   "audio": {"file": "music.mp3", "volume": 0.8,
+             "fade_in": 0.5, "fade_out": 1, "loop": false}}
+  ```
+
+- Everything is validated before any output is written -- missing or
+  empty audio file, volume outside 0-2, negative fades, fades together
+  longer than the film, or an `--audio-*` modifier without `--audio`
+  -- with a plain error and no partial MP4. Without `--audio` the
+  output is silent, exactly as before. Python API: `AudioTrack`,
+  `validate_audio()`, `make_audio_track()`, `parse_audio()`,
+  `audio_filter()`, `audio_input_args()`, `AudioError`, plus
+  `render(scene, out, audio=track)` and
+  `render_timeline(source, out, audio=track)`.
+
+## Captions (SRT burn-in)
+
+Both `render` and `timeline` can burn captions from a standard
+SubRip (`.srt`) file into the picture -- white text, centred, on a
+translucent dark bar, so they show in every player:
+
+```sh
+python3 -m reelcrew render scene.html -o film.mp4 --captions subs.srt
+python3 -m reelcrew timeline timeline.json -o film.mp4 \
+    --captions subs.srt --caption-size 28 --caption-position bottom
+```
+
+- Timing is exact to the frame: cue times are kept as integer
+  milliseconds and a cue is visible on frame `i` exactly when
+  `start <= i / fps < end`, so a cue starting on a frame boundary
+  appears on that frame, never one early or late. For timelines the
+  cues are timed against the total runtime and drawn over
+  crossfades (captions do not fade with the scenes).
+- `--caption-size` is the text height in pixels (default:
+  automatic, about 1/18 of the frame height). `--caption-position`
+  is `bottom` (the default), `top`, or `center`;
+  `--caption-margin` sets the distance from the frame edge in
+  pixels. Long lines wrap to the canvas width; explicit line
+  breaks in the SRT are kept.
+- A timeline JSON may declare the captions instead, with the file
+  resolved relative to the timeline file like scene paths; the CLI
+  options override it:
+
+  ```json
+  {"scenes": ["intro.html", "main.html"],
+   "captions": {"file": "subs.srt", "size": 28, "position": "bottom"}}
+  ```
+
+- Everything is validated before any output is written -- missing
+  or unparseable SRT, cues out of order or overlapping, a cue
+  ending past the end of the film or falling between frames, a
+  word wider than the frame at the chosen size, bad
+  size/position/margin, or a `--caption-*` modifier without
+  `--captions` -- with a plain error naming the cue and no partial
+  MP4. Inline SRT markup (`<i>`, `{\an8}`) is stripped; the
+  built-in font has one style. Python API: `CaptionTrack`,
+  `CaptionCue`, `parse_srt()`, `load_captions()`,
+  `make_caption_track()`, `parse_captions()`,
+  `validate_captions()`, `wrap_caption_lines()`, `draw_captions()`,
+  `CaptionError`, plus `captions=` parameters on `render()` /
+  `render_timeline()`.
+
+## Subtitle export (SRT / WebVTT)
+
+`python3 -m reelcrew captions scene.html -o subs.srt` turns the
+scene's own timed `text` elements into a standard subtitle file --
+the reverse of the burn-in above -- so the words can travel as a
+separate, selectable track for players, platforms and translators
+instead of living only as pixels. `-o subs.vtt` writes WebVTT; the
+format comes from the extension, or from `--format srt|vtt` (which
+must agree with a `.srt`/`.vtt` extension, and may name the format
+for any other extension). With no `-o` the subtitles print to
+stdout (SRT unless `--format` says otherwise), ready to pipe.
+
+```sh
+python3 -m reelcrew captions scene.html -o subs.srt
+python3 -m reelcrew captions scene.html -o subs.vtt --min-duration 1.2 --min-gap 0.08
+python3 -m reelcrew captions scene.html --format vtt > subs.vtt
+python3 -m reelcrew captions scene.html -o subs.srt --json
+```
+
+- Cues never overlap (neither format allows it): when several text
+  elements are on screen at once, the timeline splits at every
+  start/end boundary and each interval becomes one cue whose lines
+  are the active texts in document order -- a title that stays up
+  while a subtitle joins it exports as the title alone, then title
+  over subtitle. Exact duplicate lines in one cue collapse to one,
+  whitespace is normalised (explicit line breaks are kept), and
+  fully transparent text (`data-opacity="0"`) is skipped, since it
+  is not on screen. Times are integer milliseconds, rounded
+  half-up, and every cue lasts at least 1ms.
+- `--merge-gap SECONDS` merges identical consecutive cues separated
+  by at most that much silence (default `0`: only touching or
+  overlapping repeats merge, so a held line does not flicker).
+  `--min-gap SECONDS` trims cue ends so at least that much silence
+  separates consecutive cues. `--min-duration SECONDS` extends
+  short cues where there is room -- never past the next cue
+  (keeping `--min-gap`) and never past the end of the scene.
+- WebVTT output carries the `WEBVTT` header, dot-millisecond
+  timestamps, and `&`/`<`/`>` escaped as the format requires; SRT
+  is numbered cues with comma milliseconds and literal text, and
+  round-trips through the burn-in parser above. `--json` prints
+  the export summary (or the error) as JSON and needs `-o`, since
+  stdout is where the subtitles themselves go.
+- Everything is validated before any output is written -- a scene
+  with no visible text, a format/extension mismatch, an unknown
+  extension without `--format`, out-of-range options, a
+  `--min-gap` that would erase a cue, or an output that would
+  overwrite the scene -- with a plain error and no partial file.
+  The export goes to a temporary file moved into place only on
+  success, so a failed export never clobbers a previous subtitle
+  file. No `ffmpeg` needed. Python API: `export_subtitles()`,
+  `build_subtitle_cues()`, `format_subtitles()`,
+  `infer_subtitle_format()`, `SubtitleResult`, `SubtitleError`,
+  `SUBTITLE_FORMATS`.
+
+
+## Chapter export
+
+`python3 -m reelcrew chapters scene.html` derives chapter markers
+from the scene's timed `text` elements -- one chapter per title
+card, starting when that text appears -- for the places viewers
+actually navigate: a platform description, a JSON sidecar, or real
+chapter markers muxed into the film. With no `-o` the chapters
+print to stdout as `MM:SS Title` lines (`H:MM:SS` past an hour),
+the shape platforms read from a description; `-o chapters.json`
+writes JSON with exact millisecond starts/ends, and
+`-o chapters.ffmeta` writes an ffmpeg metadata file to mux in
+with `ffmpeg -i film.mp4 -i chapters.ffmeta -map_metadata 1
+-codec copy out.mp4`. `--format text|json|ffmetadata` names the
+format outright (it must agree with a `.json`/`.ffmeta`
+extension; `.txt` is text unless `--format ffmetadata` says so).
+
+```sh
+python3 -m reelcrew chapters scene.html
+python3 -m reelcrew chapters scene.html -o chapters.txt --min-gap 10
+python3 -m reelcrew chapters scene.html -o chapters.ffmeta --start-offset 90
+python3 -m reelcrew chapters scene.html -o chapters.json --json
+```
+
+- Candidates are the visible text elements (`data-opacity="0"` is
+  skipped), titled by their first non-empty line, ordered by start
+  time. Several starting in the same millisecond collapse to the
+  largest text -- the heading, not the caption under it -- and a
+  candidate repeating the previous chapter's title is dropped;
+  both are counted in the `--json` summary.
+- The first chapter is pinned to the scene start even if its
+  title card fades in a moment later, so the list covers the
+  whole scene and a description list begins at `00:00` as
+  platforms require. Each chapter ends where the next begins, the
+  last at the scene end. The text form floors to whole seconds (a
+  marker never points past its title's appearance); JSON and
+  ffmetadata keep exact milliseconds, and ffmetadata titles escape
+  `\`, `=`, `;` and `#` as the format requires.
+- `--min-gap SECONDS` drops chapters starting less than that
+  after the previous kept chapter (`10` matches the minimum
+  chapter length common platforms enforce). `--start-offset
+  SECONDS` shifts every marker later, for a scene placed inside a
+  longer film. `--json` prints the export summary (or the error)
+  as JSON and needs `-o`, since stdout is where the chapters
+  themselves go.
+- Everything is validated before any output is written -- a scene
+  with no visible text, a format/extension mismatch, an unknown
+  extension without `--format`, out-of-range options, or an
+  output that would overwrite the scene -- with a plain error and
+  no partial file. The export goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous chapter file. No `ffmpeg` needed to export. Python
+  API: `export_chapters()`, `build_chapters()`,
+  `format_chapters()`, `format_timestamp()`,
+  `infer_chapter_format()`, `Chapter`, `ChapterResult`,
+  `ChapterError`, `CHAPTER_FORMATS`.
+
+## Transcript export
+
+`python3 -m reelcrew transcript scene.html` turns the scene's timed
+`text` elements into a document a person reads, searches, or quotes
+-- the accessibility/transcript companion to the film, distinct from
+the player-facing subtitles and the navigation chapters above.
+Every visible text element becomes one entry in appearance order:
+overlapping elements stay separate entries (they are not stacked
+into shared cues) and a line repeated later is kept again, because a
+transcript records what was shown. With no `-o` the transcript prints
+to stdout as `[MM:SS]`-prefixed paragraphs (`[H:MM:SS]` past an
+hour, floored to whole seconds); `-o transcript.md` writes Markdown
+(a `#` heading plus bold-timestamp list entries) and
+`-o transcript.json` writes JSON with exact millisecond starts/ends.
+`--format text|markdown|json` names the format outright (it must
+agree with a `.txt`/`.md`/`.json` extension).
+
+```sh
+python3 -m reelcrew transcript scene.html
+python3 -m reelcrew transcript scene.html -o transcript.md --title "My Film"
+python3 -m reelcrew transcript scene.html --no-timestamps > reading.txt
+python3 -m reelcrew transcript scene.html -o transcript.json --json
+```
+
+- Whitespace inside an element is normalised, explicit line breaks
+  are kept (continuation lines indent under the timestamp), and
+  fully transparent text (`data-opacity="0"`) is skipped and
+  counted. Times are integer milliseconds, rounded half-up and
+  clamped inside the scene.
+- `--no-timestamps` drops the `[MM:SS]` markers for a clean reading
+  copy (JSON keeps the exact millisecond times and omits only the
+  `timestamp` field). `--title TEXT` heads the document: a plain
+  first line in text, the `#` heading in Markdown (default
+  `Transcript`), a `title` field in JSON. `--json` prints the export
+  summary (entries, words, skipped count) or the error as JSON and
+  needs `-o`, since stdout is where the transcript itself goes.
+- Everything is validated before any output is written -- a scene
+  with no visible text, a format/extension mismatch, an unknown
+  extension without `--format`, an empty or over-long title, or an
+  output that would overwrite the scene -- with a plain error and
+  no partial file. The export goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous transcript. No `ffmpeg` needed. Python API:
+  `export_transcript()`, `build_transcript()`,
+  `format_transcript()`, `infer_transcript_format()`,
+  `TranscriptEntry`, `TranscriptResult`, `TranscriptError`,
+  `TRANSCRIPT_FORMATS`.
+
+## Shot list export
+
+`python3 -m reelcrew shotlist scene.html` lists every timed element
+of the scene -- text, rect and circle alike, unlike the
+text-only subtitles, chapters and transcript above -- as the
+production table a producer, editor or reviewer checks a scene
+against without rendering it. One row per visible element, in
+start order (document order breaks ties, overlaps stay separate
+rows), with columns `index`, `start`, `end`, `duration` and
+`label`: the element's own text for a text element, or a compact
+shape description otherwise (`rect 560x8 #2b3245 at (40,292)`,
+`circle r=46 #f2c14e at (320,330) -> (320,150)`, the arrow when
+the element moves). With no `-o` the shot list prints to stdout
+as CSV (times in seconds to three decimals); `-o shots.md` writes
+a Markdown table under a `# Shot list` heading and `-o shots.json`
+writes JSON with exact millisecond times and each element's kind.
+`--format csv|markdown|json` names the format outright (it must
+agree with a `.csv`/`.md`/`.json` extension).
+
+```sh
+python3 -m reelcrew shotlist scene.html
+python3 -m reelcrew shotlist scene.html -o shots.csv
+python3 -m reelcrew shotlist scene.html --kind text --min-duration 1
+python3 -m reelcrew shotlist scene.html -o shots.json --json
+```
+
+- `--kind text|rect|circle` keeps only one kind of element and
+  `--min-duration SECONDS` drops rows shorter than that; fully
+  transparent elements (`data-opacity="0"`) are always skipped.
+  Every drop is counted in the summary. Text labels are
+  whitespace-normalised with explicit line breaks joined by
+  ` / `; times are integer milliseconds, rounded half-up and
+  clamped inside the scene, so `duration` always equals
+  `end - start`.
+- `--json` prints the export summary (shots, elements, skipped
+  counts) or the error as JSON and needs `-o`, since stdout is
+  where the shot list itself goes.
+- Everything is validated before any output is written -- a scene
+  with no rows left, a format/extension mismatch, an unknown
+  extension without `--format`, an out-of-range option, or an
+  output that would overwrite the scene -- with a plain error and
+  no partial file. The export goes to a temporary file moved into
+  place only on success, so a failed export never clobbers a
+  previous shot list. No `ffmpeg` needed. Python API:
+  `export_shotlist()`, `build_shotlist()`, `format_shotlist()`,
+  `infer_shotlist_format()`, `Shot`, `ShotlistResult`,
+  `ShotlistError`, `SHOTLIST_FORMATS`.
+
+## Beat planning
+
+`python3 -m reelcrew captions examples/hello.html -o hello.srt
+python3 -m reelcrew captions examples/hello.html -o hello.vtt
+python3 -m reelcrew captions examples/hello.html --format vtt
+python3 -m reelcrew palette examples/hello.html
+python3 -m reelcrew palette examples/hello.html --format css -o palette.css
+python3 -m reelcrew beats --bpm 120 --duration 30 --fps 24` plans
+where each musical beat lands on the film's frame grid:
+
+- Every beat's frame is rounded **once, from its absolute time**
+  (`offset + beat * 60 / bpm`). Rounding the frames-per-beat interval
+  and accumulating it drifts -- at 100 BPM and 24 fps a beat is 14.4
+  frames, so accumulating a rounded 14-frame step lands beat 10 four
+  frames early. Absolute rounding keeps every landing within half a
+  frame of the true beat, however long the film runs.
+- `--offset` is the seconds from the film's start to beat 0 (music
+  rarely starts exactly on frame 0). `--every 0.5` plans eighth notes,
+  `--every 4` one landing per bar of four.
+- `--settle 0.25` budgets a still hold before each landing: motion
+  must finish by the reported frame so the frame sits settled for that
+  long before the beat hits. Landings whose settle cannot fit (before
+  the film starts, or swallowing the previous beat) are flagged.
+- `--json` prints the plan machine-readably. Python API:
+  `plan_beats()` / `beat_plan()`, `beat_time()`, `beat_frame()`,
+  `frame_for_time()`, `settle_frames()`, and `hero_landing()` for one
+  chosen landing's budget (arrival frame, motion-end deadline, and any
+  shortfall against the earliest frame motion may end).
+
+## Honest Phase 1 limits
+
+- Text uses a tiny built-in 5x7 bitmap font (uppercase, digits, basic
+  punctuation) so output is identical on any machine; real font support
+  comes later.
+- Shapes are flat rects and circles. No images, gradients, or CSS.
+  Audio is one track per film (no mixing of several tracks yet).
+  Burned-in captions use the same bitmap font, so unsupported
+  characters draw as `?`; subtitle export writes the scene's text
+  as SRT/WebVTT files, but no subtitle stream is muxed into the
+  MP4 yet.
+- The HTML is a scene description, not a browser: only the attributes
+  above are read; other markup is ignored.
+- MP4 rendering (`render`, `timeline` and `batch`) requires
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`
+  require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
+  libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
+  for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its
+  libmp3lame encoder);
+  `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
+  `captions`, `chapters`, `transcript`, `shotlist`, `svg`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after
+  another (no parallel rendering yet). Timeline joins are crossfades or hard cuts only -- no
+  wipes, slides or other transition effects yet. Beat planning is
+  arithmetic on the tempo you give it; it does not listen to audio or
+  detect beats.
+
+## Roadmap (in order, one step at a time)
+
+1. **Engine** — this phase: HTML scene -> MP4 and multi-scene timelines
+   with crossfades and audio tracks, then richer scenes (images, real
+   fonts, more transition types).
+2. **Agent crew** — named specialist agents that plan and build scenes
+   through gated documents: a plan is written and approved before work,
+   and a judge checks the result before it ships.
+3. **Local + cloud models** — Ollama for local models and bring-your-own-key
+   cloud models in one mixed crew, with a cost meter. The boss checks your
+   GPU/VRAM and *suggests* models and settings that fit (Fast / Balanced /
+   Best); you decide, and nothing is ever auto-downloaded. Keys stay in
+   your browser/local machine only; the code stays open.
+4. **Real app control** — drive editors people already use, one at a time:
+   CapCut and DaVinci Resolve first, then After Effects and Premiere Pro,
+   with a specialist agent per app and judge QC on the export.
+5. **Assistant entry points** — start and steer jobs from WhatsApp/Telegram.
+6. **Computer-use voice steering** — last, because it is the riskiest:
+   watch the screen live, steer by voice, with safety pauses before
+   anything is sent or deleted.
+
+Companion projects by the same author: a filmmaking skills library
+(methods the crew follows) and a skillpack tool (installs and shares
+those skills).
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
