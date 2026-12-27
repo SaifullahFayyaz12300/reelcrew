@@ -74,6 +74,13 @@ from .loudness import (REPORT_FORMATS as LOUDNESS_REPORT_FORMATS,
                        LoudnessResult, build_loudness_command,
                        format_loudness_report, infer_report_format,
                        loudness_plan, measure_loudness, measure_pcm)
+from .normalize import (FORMATS as NORMALIZE_FORMATS,
+                        SAMPLE_RATES as NORMALIZE_SAMPLE_RATES,
+                        DEFAULT_TARGET_LUFS,
+                        DEFAULT_TRUE_PEAK_CEILING_DB,
+                        NormalizeError, NormalizePlan, NormalizeResult,
+                        build_normalize_command, export_normalized,
+                        gain_for_target, normalize_plan)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -85,7 +92,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.22.0"
+__version__ = "0.23.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -160,4 +167,9 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "measure_loudness", "format_loudness_report",
            "infer_report_format", "LOUDNESS_REPORT_FORMATS",
            "LOUDNESS_SAMPLE_RATES",
+           "NormalizeError", "NormalizePlan", "NormalizeResult",
+           "normalize_plan", "build_normalize_command",
+           "export_normalized", "gain_for_target",
+           "NORMALIZE_FORMATS", "NORMALIZE_SAMPLE_RATES",
+           "DEFAULT_TARGET_LUFS", "DEFAULT_TRUE_PEAK_CEILING_DB",
            "__version__"]

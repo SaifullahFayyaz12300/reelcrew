@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.23.0 — 2026-12-27
+
+- Loudness-normalized soundtrack export: `python3 -m
+  reelcrew normalize scene.html -o film.wav --audio
+  music.mp3` exports a scene's fitted soundtrack -- the
+  exact track as it sits under the film (trimmed, padded
+  with silence or looped, volume-adjusted and faded to the
+  scene or a `--start`/`--duration` trim window) --
+  loudness-normalized to `--target LUFS` (-70..0, default
+  -14). The fitted track is first measured exactly as the
+  loudness command measures it (K-weighted, gated,
+  approximate LUFS plus a true-peak estimate), then encoded
+  with one constant gain (target minus measured) applied
+  after the fitting, so fades keep their shape.
+  `--true-peak-ceiling DBTP` (alias `--ceiling`, -20..0,
+  default -1) caps the gain so the estimated true peak
+  after it never exceeds the ceiling: a quiet-but-peaky
+  track is lifted only as far as its peaks allow, and peaks
+  already over the ceiling are pulled down to it. The
+  summary reports the measured loudness before, the
+  estimated loudness after (measured plus gain), the
+  applied gain in dB, whether the ceiling capped it
+  (`capped yes/no`, `gain_capped` in `--json`), and the
+  true peak before/after estimate. Formats and options
+  match the soundtrack export (`.wav`/`.flac`/`.mp3` by
+  extension, `--format` must agree, `--bit-depth` for
+  WAV/FLAC, `--bitrate` for MP3, `--channels`, `--title`),
+  except `--sample-rate` takes the loudness command's
+  rates, since the track is measured at the export rate.
+  With no `--audio` the exact-length silence placeholder is
+  exported unchanged (0 dB gain, null loudness numbers,
+  never a fake floor). Everything is validated before any
+  output is touched and the encode lands via a temporary
+  file moved into place only on success, with
+  scene/source-audio overwrite refusal. New module
+  `reelcrew/normalize.py`; Python API:
+  `export_normalized()`, `normalize_plan()`,
+  `build_normalize_command()`, `gain_for_target()`,
+  `NormalizePlan`, `NormalizeResult`, `NormalizeError`,
+  `NORMALIZE_FORMATS`, `NORMALIZE_SAMPLE_RATES`,
+  `DEFAULT_TARGET_LUFS`, `DEFAULT_TRUE_PEAK_CEILING_DB`.
+- Tests for plan defaults/trim/validation (including target
+  and ceiling edges), gain arithmetic (uncapped, capped,
+  peaks already over the ceiling, exactly at the ceiling,
+  silence, no peak), silence/fitted/FLAC/MP3 command shape
+  with the gain after the fitting, a quiet track landing on
+  target when the encoded file is re-measured, ceiling
+  capping verified by re-measurement, custom target/ceiling,
+  silence placeholder, FLAC/MP3 exports, trim window with
+  fades, extension and overwrite refusals, previous-output
+  preservation on decode failure, parent-folder creation,
+  and CLI text/JSON/capped/silence/refusals.
+
 ## 0.22.0 — 2026-12-27
 
 - Loudness measurement: `python3 -m reelcrew loudness

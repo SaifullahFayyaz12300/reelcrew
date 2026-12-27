@@ -6,7 +6,7 @@ Code-driven video, built in the open one phase at a time.
 
 *Proof film rendered by this engine: the Studio Chat crew at work.*
 
-**Phase 1 engine (this release, 0.22.0):** a small engine core that turns
+**Phase 1 engine (this release, 0.23.0):** a small engine core that turns
 an HTML scene file into an MP4, joins several scenes into one film with
 a JSON timeline (duration overrides, crossfades, and traveller handoff
 checks), muxes one audio track (music or voice) into either, burns
@@ -36,12 +36,14 @@ normalized scale, chapter/caption markers from the timed text),
 measures that fitted soundtrack's loudness (integrated LUFS
 approx with gating, RMS, sample/true peak, silence and
 clipping, per channel, with an optional target gain),
+exports that fitted soundtrack loudness-normalized to a
+target LUFS with a true-peak ceiling capping the gain,
 exports an
 animated SVG (scalable vector preview,
 or a static vector poster of one instant), and
 renders many scenes to many MP4s in one validated batch. Python
 standard library only, plus `ffmpeg` for H.264, GIF, WebP, APNG, AVIF,
-WebM, ProRes MOV, soundtrack, waveform and loudness encoding.
+WebM, ProRes MOV, soundtrack, waveform, loudness and normalize encoding.
 No installs, no account, no network.
 
 ```sh
@@ -70,6 +72,8 @@ python3 -m reelcrew waveform examples/hello.html -o hello-wave.png --audio music
 python3 -m reelcrew waveform examples/hello.html -o hello-wave.png --channels 2 --normalize --json
 python3 -m reelcrew loudness examples/hello.html --audio music.mp3 --target -16
 python3 -m reelcrew loudness examples/hello.html -o loudness.json --audio music.mp3 --json
+python3 -m reelcrew normalize examples/hello.html -o hello-norm.wav --audio music.mp3
+python3 -m reelcrew normalize examples/hello.html -o hello-norm.mp3 --audio music.mp3 --target -16 --true-peak-ceiling -2 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -686,6 +690,67 @@ python3 -m reelcrew loudness scene.html --audio music.mp3 --start 10 --duration 
   `LOUDNESS_SAMPLE_RATES`.
 
 
+## Loudness-normalized soundtrack export
+
+`python3 -m reelcrew normalize scene.html -o film.wav --audio
+music.mp3` exports the scene's fitted soundtrack -- the exact
+track as it sits under the film (trimmed, padded with silence
+or looped, volume-adjusted and faded to the scene, or to a
+`--start`/`--duration` trim window) -- loudness-normalized to
+a target integrated loudness, so the file lands at a
+platform level without a separate mastering step. With no
+`--audio` it exports the exact-length silence placeholder
+unchanged: no gain can normalize silence, so the gain is
+0 dB and the loudness numbers are null, never a fake floor.
+
+```sh
+python3 -m reelcrew normalize scene.html -o film.wav --audio music.mp3
+python3 -m reelcrew normalize scene.html -o film.mp3 --audio music.mp3 --target -16 --true-peak-ceiling -2
+python3 -m reelcrew normalize scene.html -o voice.flac --audio voice.wav --channels 1 --bit-depth 24 --json
+python3 -m reelcrew normalize scene.html -o silence.wav
+```
+
+- `--target LUFS` (-70..0, default -14, the level most
+  streaming/video platforms aim for) is measured on the
+  fitted track exactly as the loudness command measures it
+  (K-weighted, gated, approximate LUFS), and one constant
+  gain -- target minus measured -- is applied after the
+  fitting, so fades keep their shape.
+- `--true-peak-ceiling DBTP` (alias `--ceiling`, -20..0,
+  default -1) caps that gain so the estimated true peak
+  after it never exceeds the ceiling: a quiet-but-peaky
+  track is lifted only as far as its peaks allow, and peaks
+  already over the ceiling are pulled down to it. The
+  summary says whether the ceiling capped the gain
+  (`capped yes/no`, `gain_capped` in JSON), with the
+  measured loudness before, the estimated loudness after
+  (measured plus gain; a lossy MP3 encode can nudge peaks
+  slightly), the applied gain in dB, and the true peak
+  before/after estimate.
+- The format comes from the output extension -- `.wav`,
+  `.flac` or `.mp3`, as in the soundtrack export, with the
+  same `--format` (must agree with the extension),
+  `--bit-depth 16|24` (WAV/FLAC), `--bitrate KBPS` (32-320,
+  MP3), `--channels 1|2` (default stereo), `--title TEXT`
+  metadata and `--json` summary/error options.
+  `--sample-rate HZ` defaults to 48000 and takes the
+  loudness command's rates, since the track is measured at
+  the rate it is exported at.
+- Everything is validated before any output is written --
+  bad format, target, ceiling, sample rate, channels,
+  depth/bitrate combination, a trim window running past the
+  scene end, or fades longer than the window -- with a
+  plain error and no partial file. The encode goes to a
+  temporary file moved into place only on success, so a
+  failed export never clobbers a previous file, the source
+  audio file, or the scene file itself. Python API:
+  `export_normalized()`, `normalize_plan()`,
+  `build_normalize_command()`, `gain_for_target()`,
+  `NormalizePlan`, `NormalizeResult`, `NormalizeError`,
+  `NORMALIZE_FORMATS`, `NORMALIZE_SAMPLE_RATES`,
+  `DEFAULT_TARGET_LUFS`, `DEFAULT_TRUE_PEAK_CEILING_DB`.
+
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1258,10 +1323,10 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
-  for audio, MOV its prores_ks encoder, soundtrack MP3 its
+  for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its
   libmp3lame encoder);
   `check`, `inspect`, `storyboard`, `sheet`, `frame`, `frames`,
   `captions`, `chapters`, `transcript`, `shotlist`, `svg`, `beats` and `batch --dry-run` need only Python. Batch jobs render one after

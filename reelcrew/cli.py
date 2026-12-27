@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -43,6 +43,7 @@ from .waveform import STYLES as WAVEFORM_STYLES
 from .waveform import WaveformError, export_waveform
 from .loudness import LoudnessError, format_loudness_report
 from .loudness import measure_loudness
+from .normalize import NormalizeError, export_normalized
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -657,6 +658,57 @@ def _run_loudness(args) -> int:
     return 0
 
 
+def _run_normalize(args) -> int:
+    """Export a scene's fitted soundtrack, loudness-normalized."""
+    try:
+        from pathlib import Path
+        if Path(args.output).resolve() == Path(args.scene).resolve():
+            raise NormalizeError(
+                "output would overwrite the scene file; choose a "
+                "different -o path")
+        result = export_normalized(
+            load_scene(args.scene), args.output, format=args.format,
+            start=args.start, duration=args.duration,
+            audio=_audio_from_args(args),
+            sample_rate=args.sample_rate, channels=args.channels,
+            bit_depth=args.bit_depth, bitrate=args.bitrate,
+            title=args.title, target_lufs=args.target,
+            true_peak_ceiling_db=args.true_peak_ceiling)
+    except (SceneError, AudioError, NormalizeError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        depth_note = (f"{result.bit_depth}-bit"
+                      if result.bit_depth is not None
+                      else f"{result.bitrate} kbit/s")
+        if result.measured_lufs_before is None:
+            loud_note = "silent, no gain can reach the target"
+        else:
+            loud_note = (
+                f"measured {result.measured_lufs_before:.1f} -> "
+                f"est {result.estimated_lufs_after:.1f} LUFS "
+                f"(target {result.target_lufs:g}), gain "
+                f"{result.applied_gain_db:+.2f} dB, capped "
+                f"{'yes' if result.gain_capped else 'no'} "
+                f"(ceiling {result.true_peak_ceiling_db:g} dBTP)")
+        print(f"wrote {result.output} "
+              f"({result.format.upper()} normalized soundtrack, "
+              f"{result.duration:g}s, {result.sample_rate} Hz, "
+              f"{result.channels} channel(s), {depth_note}, "
+              f"{result.size_bytes / 1024:.1f} KiB, {loud_note}"
+              + (_audio_note(result.audio)
+                 if result.audio is not None else ", silence")
+              + ")")
+    return 0
+
+
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
     try:
@@ -1227,6 +1279,63 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_loudness)
 
 
+    p_normalize = sub.add_parser(
+        "normalize",
+        help="export a scene's fitted soundtrack loudness-"
+             "normalized to a target LUFS (default -14) with a "
+             "true-peak ceiling (default -1 dBTP) capping the "
+             "gain so peaks never exceed it; WAV/FLAC/MP3 by "
+             "output extension, the --audio track trimmed/"
+             "padded/looped, volume and fades applied, exactly "
+             "as it sits under the film -- or exact-length "
+             "silence, unchanged, with no --audio)")
+    p_normalize.add_argument("scene", help="scene .html file")
+    p_normalize.add_argument("-o", "--output", required=True,
+                             help="output .wav, .flac or .mp3")
+    p_normalize.add_argument("--format", choices=SOUNDTRACK_FORMATS,
+                             default=None,
+                             help="output format (default: from "
+                                  "the output extension; must "
+                                  "agree with it)")
+    p_normalize.add_argument("--target", type=float, default=-14.0,
+                             metavar="LUFS",
+                             help="target integrated loudness, "
+                                  "-70..0 (default -14)")
+    p_normalize.add_argument("--true-peak-ceiling", "--ceiling",
+                             type=float, default=-1.0, metavar="DBTP",
+                             dest="true_peak_ceiling",
+                             help="true-peak ceiling in dBTP, "
+                                  "-20..0 (default -1; caps the "
+                                  "gain so peaks never exceed it)")
+    p_normalize.add_argument("--sample-rate", type=int, default=48000,
+                             metavar="HZ",
+                             help="sample rate (default 48000, the "
+                                  "video standard; the track is "
+                                  "measured at this rate)")
+    p_normalize.add_argument("--channels", type=int, default=2,
+                             metavar="N",
+                             help="1 = mono, 2 = stereo (default)")
+    p_normalize.add_argument("--bit-depth", type=int, default=None,
+                             metavar="N",
+                             help="16 (default) or 24; wav/flac only")
+    p_normalize.add_argument("--bitrate", type=int, default=None,
+                             metavar="KBPS",
+                             help="MP3 bitrate 32-320 kbit/s "
+                                  "(default 192; mp3 only)")
+    p_normalize.add_argument("--title", default=None, metavar="TEXT",
+                             help="title stored as file metadata")
+    p_normalize.add_argument("--start", type=float, default=0.0,
+                             metavar="SECONDS",
+                             help="trim: start this far into the scene")
+    p_normalize.add_argument("--duration", type=float, default=None,
+                             metavar="SECONDS",
+                             help="trim: export only this many seconds")
+    p_normalize.add_argument("--json", action="store_true",
+                             help="print the export summary (or the "
+                                  "error) as JSON")
+    _add_audio_args(p_normalize)
+
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1458,6 +1567,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_waveform(args)
     if args.command == "loudness":
         return _run_loudness(args)
+    if args.command == "normalize":
+        return _run_normalize(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":
