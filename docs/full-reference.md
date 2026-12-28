@@ -38,6 +38,8 @@ python3 -m reelcrew normalize examples/hello.html -o hello-norm.wav --audio musi
 python3 -m reelcrew normalize examples/hello.html -o hello-norm.mp3 --audio music.mp3 --target -16 --true-peak-ceiling -2 --json
 python3 -m reelcrew silence examples/hello.html --audio music.mp3
 python3 -m reelcrew silence examples/hello.html -o silence.json --audio voice.wav --threshold -45 --min-duration 0.25 --json
+python3 -m reelcrew peaks examples/hello.html --audio music.mp3
+python3 -m reelcrew peaks examples/hello.html -o peaks.csv --audio voice.wav --window 0.05 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -770,6 +772,69 @@ python3 -m reelcrew silence scene.html --audio music.mp3 --start 10 --duration 3
   `DEFAULT_MIN_DURATION`.
 
 
+
+## Per-window peak/RMS levels
+
+`python3 -m reelcrew peaks scene.html --audio music.mp3`
+exports the numbers behind the waveform picture: a scene's
+fitted soundtrack -- the exact track as it sits under the
+film (trimmed, padded with silence or looped, volume-adjusted
+and faded to the scene, or to a `--start`/`--duration` trim
+window) -- cut into fixed windows, each with its peak and RMS
+level, overall and per channel, in linear terms and dBFS, so
+an editor, a caption-timing script, a ducking pass or a
+spreadsheet can find the loud hit, the quiet passage, or the
+moment a fade lands. With no `--audio` it scans the
+exact-length silence placeholder and every window reports
+honest zeros.
+
+```sh
+python3 -m reelcrew peaks scene.html --audio music.mp3
+python3 -m reelcrew peaks scene.html -o peaks.csv --audio voice.wav --window 0.05 --json
+python3 -m reelcrew peaks scene.html -o peaks.json --audio voice.wav --channels 1
+python3 -m reelcrew peaks scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- `--window SECONDS` (default 0.1) sets the slice length;
+  windows tile the trim window from its start in scene
+  seconds -- the trim window's start offset included -- and
+  the last window is shorter when the length does not divide
+  evenly. A window longer than the scan is one short window;
+  one so small it would produce over a million windows is
+  refused. Each window reports index, start, end, duration
+  and frame count, peak (largest sample magnitude) and RMS,
+  overall and per channel; the overall RMS pools every
+  channel, so a stereo window with one silent channel says
+  so per channel while the overall level reflects both.
+  dBFS is `20 * log10(linear)` and is `null` in JSON (an
+  empty field in CSV) for digital silence, never a made-up
+  floor. The result also carries the whole window's peak and
+  RMS, the loudest window's index, and whether the track is
+  silent throughout.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as exported.
+  The summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file: `.json` for the
+  full data, `.csv` for one row per window, `.txt` for the
+  human summary.
+- Everything is validated before any output is written -- bad
+  channels, sample rate, window, a trim window running past
+  the scene end, fades longer than the window, or a window
+  over an hour -- with a plain error and no partial file.
+  Decoding is the only ffmpeg step; scanning is a streaming
+  pure-Python pass that keeps only the open window's running
+  totals and the finished windows, so long windows never
+  buffer the whole track. The report lands via a temporary
+  file moved into place only on success, so a failed scan
+  never clobbers a previous report, the source audio file,
+  or the scene file itself. Python API: `measure_peaks()`,
+  `peaks_pcm()`, `peaks_plan()`, `build_peaks_command()`,
+  `format_peaks_report()`, `format_peaks_csv()`,
+  `infer_peaks_format()`, `PeaksPlan`, `WindowLevel`,
+  `PeaksResult`, `PeaksError`, `PEAKS_REPORT_FORMATS`,
+  `PEAKS_SAMPLE_RATES`, `DEFAULT_WINDOW`, `PEAKS_MAX_WINDOWS`.
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1342,7 +1407,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its

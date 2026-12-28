@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ from .loudness import LoudnessError, format_loudness_report
 from .loudness import measure_loudness
 from .normalize import NormalizeError, export_normalized
 from .silence import SilenceError, detect_silence, format_silence_report
+from .peaks import PeaksError, format_peaks_report, measure_peaks
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -744,6 +745,39 @@ def _run_silence(args) -> int:
     return 0
 
 
+def _run_peaks(args) -> int:
+    """Export per-window peak/RMS levels of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise PeaksError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_peaks(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            window=args.window)
+    except (SceneError, AudioError, PeaksError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} peaks report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_peaks_report(result))
+    return 0
+
+
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
     try:
@@ -1417,6 +1451,44 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_silence)
 
 
+    p_peaks = sub.add_parser(
+        "peaks",
+        help="export per-window peak/RMS levels of a scene's "
+             "fitted soundtrack (fixed --window slices, peak and "
+             "RMS overall and per channel, linear and dBFS, in "
+             "scene seconds, as JSON/CSV data or a text summary; "
+             "the --audio track trimmed/padded/looped, volume "
+             "and fades applied, exactly as it sits under the "
+             "film -- or the exact-length silence placeholder "
+             "with no --audio)")
+    p_peaks.add_argument("scene", help="scene .html file")
+    p_peaks.add_argument("-o", "--output", default=None,
+                         help="optional report file, .json, .csv "
+                              "or .txt (default: print only)")
+    p_peaks.add_argument("--window", type=float, default=0.1,
+                         metavar="SECONDS",
+                         help="window length in seconds "
+                              "(default 0.1; the last window "
+                              "may be short)")
+    p_peaks.add_argument("--channels", type=int, default=2,
+                         metavar="N",
+                         help="1 = mono, 2 = stereo (default)")
+    p_peaks.add_argument("--sample-rate", type=int, default=48000,
+                         metavar="HZ",
+                         help="scan sample rate (default 48000)")
+    p_peaks.add_argument("--start", type=float, default=0.0,
+                         metavar="SECONDS",
+                         help="trim: start this far into the scene "
+                              "(windows stay in scene seconds)")
+    p_peaks.add_argument("--duration", type=float, default=None,
+                         metavar="SECONDS",
+                         help="trim: scan only this many seconds")
+    p_peaks.add_argument("--json", action="store_true",
+                         help="print the windows (or the error) "
+                              "as JSON")
+    _add_audio_args(p_peaks)
+
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1652,6 +1724,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_normalize(args)
     if args.command == "silence":
         return _run_silence(args)
+    if args.command == "peaks":
+        return _run_peaks(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

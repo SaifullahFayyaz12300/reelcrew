@@ -88,6 +88,13 @@ from .silence import (REPORT_FORMATS as SILENCE_REPORT_FORMATS,
                       SilenceResult, build_silence_command,
                       detect_pcm, detect_silence,
                       format_silence_report, silence_plan)
+from .peaks import (REPORT_FORMATS as PEAKS_REPORT_FORMATS,
+                    SAMPLE_RATES as PEAKS_SAMPLE_RATES,
+                    DEFAULT_WINDOW, MAX_WINDOWS as PEAKS_MAX_WINDOWS,
+                    PeaksError, PeaksPlan, PeaksResult, WindowLevel,
+                    build_peaks_command, format_peaks_csv,
+                    format_peaks_report, infer_peaks_format,
+                    measure_peaks, peaks_pcm, peaks_plan)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -99,7 +106,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.24.0"
+__version__ = "0.25.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -184,4 +191,10 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "detect_pcm", "detect_silence", "format_silence_report",
            "SILENCE_REPORT_FORMATS", "SILENCE_SAMPLE_RATES",
            "DEFAULT_THRESHOLD_DB", "DEFAULT_MIN_DURATION",
+           "PeaksError", "PeaksPlan", "PeaksResult", "WindowLevel",
+           "peaks_plan", "build_peaks_command", "peaks_pcm",
+           "measure_peaks", "format_peaks_report",
+           "format_peaks_csv", "infer_peaks_format",
+           "PEAKS_REPORT_FORMATS", "PEAKS_SAMPLE_RATES",
+           "DEFAULT_WINDOW", "PEAKS_MAX_WINDOWS",
            "__version__"]

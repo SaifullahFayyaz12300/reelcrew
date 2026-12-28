@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.25.0 — 2026-12-28
+
+- Per-window peak/RMS levels: `python3 -m reelcrew peaks
+  scene.html --audio music.mp3` exports the numbers behind
+  the waveform picture -- a scene's fitted soundtrack, the
+  exact track as it sits under the film (trimmed, padded
+  with silence or looped, volume-adjusted and faded to the
+  scene or a `--start`/`--duration` trim window), cut into
+  fixed `--window SECONDS` slices (default 0.1, last window
+  short when the length does not divide evenly) -- so an
+  editor, a caption-timing script, a ducking pass or a
+  spreadsheet can find the loud hit, the quiet passage, or
+  the moment a fade lands. Each window reports index, start,
+  end, duration and frame count in scene seconds (the trim
+  window's start offset included), peak and RMS overall and
+  per channel, linear and dBFS; the overall RMS pools every
+  channel, and dBFS is `null` in JSON (an empty CSV field)
+  for digital silence rather than a made-up floor. The
+  result also carries the whole window's peak and RMS, the
+  loudest window's index, and whether the track is silent
+  throughout. A window longer than the scan is one short
+  window; one that would produce over a million windows is
+  refused. `--channels` and `--sample-rate` match the
+  loudness command, whose decode is shared so the fitting
+  can never drift; the scan itself is a streaming
+  pure-Python pass keeping only the open window's running
+  totals and the finished windows. With no `--audio` the
+  exact-length silence placeholder reports honest zero
+  windows. The summary prints as text, the full data as JSON
+  with `--json`, and/or to a `-o` report file (`.json` full
+  data, `.csv` one row per window, `.txt` summary) landed
+  via a temporary file moved into place only on success,
+  with scene/source-audio overwrite refusal. New module
+  `reelcrew/peaks.py`; Python API: `measure_peaks()`,
+  `peaks_pcm()`, `peaks_plan()`, `build_peaks_command()`,
+  `format_peaks_report()`, `format_peaks_csv()`,
+  `infer_peaks_format()`, `PeaksPlan`, `WindowLevel`,
+  `PeaksResult`, `PeaksError`, `PEAKS_REPORT_FORMATS`,
+  `PEAKS_SAMPLE_RATES`, `DEFAULT_WINDOW`, `PEAKS_MAX_WINDOWS`.
+- Tests for plan defaults/trim/validation (including window
+  edges and the million-window cap), silence/fitted command
+  shape, per-window peak/RMS/dBFS with channel levels, short
+  last and over-long windows, silence everywhere, mono and
+  one-silent-channel pooling, trim-window scene-second
+  offsets, the no-audio zero windows, padded-tail and looped
+  fitted audio, JSON/CSV/text report files, extension and
+  overwrite refusals, previous-report preservation on decode
+  failure, parent-folder creation, and CLI text/JSON/
+  refusals.
+
 ## 0.24.0 — 2026-12-27
 
 - Silent-range detection: `python3 -m reelcrew silence
