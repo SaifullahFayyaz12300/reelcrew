@@ -95,6 +95,16 @@ from .peaks import (REPORT_FORMATS as PEAKS_REPORT_FORMATS,
                     build_peaks_command, format_peaks_csv,
                     format_peaks_report, infer_peaks_format,
                     measure_peaks, peaks_pcm, peaks_plan)
+from .crest import (REPORT_FORMATS as CREST_REPORT_FORMATS,
+                    SAMPLE_RATES as CREST_SAMPLE_RATES,
+                    DEFAULT_PERCENTILES, DEFAULT_WINDOW as
+                    CREST_DEFAULT_WINDOW, MAX_PERCENTILES as
+                    CREST_MAX_PERCENTILES, ChannelCrest, CrestError,
+                    CrestPlan, CrestResult, PercentileLevel,
+                    build_crest_command, crest_pcm, crest_plan,
+                    format_crest_csv, format_crest_report,
+                    infer_crest_format, measure_crest,
+                    parse_percentiles)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -106,7 +116,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.25.0"
+__version__ = "0.26.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -197,4 +207,12 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "format_peaks_csv", "infer_peaks_format",
            "PEAKS_REPORT_FORMATS", "PEAKS_SAMPLE_RATES",
            "DEFAULT_WINDOW", "PEAKS_MAX_WINDOWS",
+           "CrestError", "CrestPlan", "CrestResult", "ChannelCrest",
+           "PercentileLevel", "crest_plan", "build_crest_command",
+           "crest_pcm", "measure_crest", "format_crest_report",
+           "format_crest_csv", "infer_crest_format",
+           "parse_percentiles", "CREST_REPORT_FORMATS",
+           "CREST_SAMPLE_RATES", "DEFAULT_PERCENTILES",
+           "CREST_DEFAULT_WINDOW",
+           "CREST_MAX_PERCENTILES",
            "__version__"]

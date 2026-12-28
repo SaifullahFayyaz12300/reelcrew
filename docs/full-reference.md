@@ -40,6 +40,8 @@ python3 -m reelcrew silence examples/hello.html --audio music.mp3
 python3 -m reelcrew silence examples/hello.html -o silence.json --audio voice.wav --threshold -45 --min-duration 0.25 --json
 python3 -m reelcrew peaks examples/hello.html --audio music.mp3
 python3 -m reelcrew peaks examples/hello.html -o peaks.csv --audio voice.wav --window 0.05 --json
+python3 -m reelcrew crest examples/hello.html --audio music.mp3
+python3 -m reelcrew crest examples/hello.html -o crest.csv --audio voice.wav --percentiles 50,95,99 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -835,6 +837,75 @@ python3 -m reelcrew peaks scene.html --audio music.mp3 --start 10 --duration 30
   `PeaksResult`, `PeaksError`, `PEAKS_REPORT_FORMATS`,
   `PEAKS_SAMPLE_RATES`, `DEFAULT_WINDOW`, `PEAKS_MAX_WINDOWS`.
 
+## Crest factor and dynamic range
+
+`python3 -m reelcrew crest scene.html --audio music.mp3`
+describes the shape of a scene's fitted soundtrack -- the
+exact track as it sits under the film (trimmed, padded with
+silence or looped, volume-adjusted and faded to the scene, or
+to a `--start`/`--duration` trim window) -- overall and per
+channel, so a squashed, heavily limited bed and an open
+recording with real transients read differently at a glance.
+With no `--audio` it scans the exact-length silence
+placeholder and every number reports honest zeros.
+
+```sh
+python3 -m reelcrew crest scene.html --audio music.mp3
+python3 -m reelcrew crest scene.html -o crest.csv --audio voice.wav --percentiles 50,95,99 --json
+python3 -m reelcrew crest scene.html -o crest.json --audio voice.wav --channels 1
+python3 -m reelcrew crest scene.html --audio music.mp3 --start 10 --duration 30 --window 0.25
+```
+
+- Each scope (overall pooled, then each channel) reports
+  sample peak and RMS, linear and dBFS, the crest factor
+  between them (peak dBFS minus RMS dBFS; a sine reads
+  3.01 dB, a constant signal 0), percentile levels of the
+  sample magnitudes, headroom under full scale, the
+  exact-zero share of samples, samples at/over full scale,
+  mean absolute level and DC offset. `--percentiles LIST`
+  picks the percentiles (default `10,25,50,75,90,95,99,99.9`;
+  each over 0 and at most 100, sorted and de-duplicated;
+  p100 is the exact peak). Percentiles come from streaming
+  0.01 dB magnitude histograms, so a reported level is within
+  a bin width of the exact order statistic and magnitudes
+  under -120 dBFS group at that floor. dBFS is
+  `20 * log10(linear)` and is `null` in JSON (an empty field
+  in CSV) for digital silence, never a made-up floor.
+- The dynamic-range estimate is p95 minus p10, in dB, of the
+  RMS level of fixed `--window SECONDS` windows (default
+  0.1): how far the loud passages stand above the quiet ones
+  over time, which sample magnitudes alone cannot say (a
+  steady tone's samples still cross zero). Only full windows
+  count, except a scan shorter than one window, which is its
+  own single window; the estimate is `null` when the p10
+  window is silence, and the p10/p95 window RMS levels and
+  window count are reported beside it.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as exported.
+  The summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file: `.json` for the
+  full data, `.csv` for one row per scope and percentile,
+  `.txt` for the human summary.
+- Everything is validated before any output is written -- bad
+  channels, sample rate, percentiles, window, a trim window
+  running past the scene end, fades longer than the window,
+  or a window over an hour -- with a plain error and no
+  partial file. Decoding is the only ffmpeg step; scanning is
+  a streaming pure-Python pass that keeps only running totals
+  and the histograms, so long windows never buffer the whole
+  track. The report lands via a temporary file moved into
+  place only on success, so a failed scan never clobbers a
+  previous report, the source audio file, or the scene file
+  itself. Python API: `measure_crest()`, `crest_pcm()`,
+  `crest_plan()`, `build_crest_command()`,
+  `format_crest_report()`, `format_crest_csv()`,
+  `infer_crest_format()`, `parse_percentiles()`, `CrestPlan`,
+  `ChannelCrest`, `PercentileLevel`, `CrestResult`,
+  `CrestError`, `CREST_REPORT_FORMATS`, `CREST_SAMPLE_RATES`,
+  `DEFAULT_PERCENTILES`, `CREST_DEFAULT_WINDOW`,
+  `CREST_MAX_PERCENTILES`.
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1407,7 +1478,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its

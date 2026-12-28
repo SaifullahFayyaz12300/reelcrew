@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.26.0 — 2026-12-28
+
+- Crest factor / dynamic range: `python3 -m reelcrew crest
+  scene.html --audio music.mp3` describes the shape of a
+  scene's fitted soundtrack -- the exact track as it sits
+  under the film (trimmed, padded with silence or looped,
+  volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window) -- overall and per
+  channel, so a squashed bed and an open recording with real
+  transients read differently at a glance. Each scope reports
+  sample peak and RMS (linear and dBFS), the crest factor
+  between them (peak dBFS minus RMS dBFS), percentile levels
+  of the sample magnitudes (`--percentiles LIST`, default
+  p10/p25/p50/p75/p90/p95/p99/p99.9, p100 is the exact peak),
+  headroom under full scale, the exact-zero share of samples,
+  samples at/over full scale, mean absolute level and DC
+  offset. The dynamic-range estimate is p95 minus p10 of the
+  RMS level of fixed `--window SECONDS` windows (default
+  0.1; only full windows count, except a scan shorter than
+  one window), so it measures loud passages against quiet
+  ones over time rather than a tone's zero crossings; it is
+  `null` when the p10 window is silence. Percentiles come
+  from streaming 0.01 dB magnitude histograms (magnitudes
+  under -120 dBFS group at that floor), so long windows never
+  buffer the whole track, and dBFS is `null` in JSON (an
+  empty CSV field) for digital silence. `--channels` and
+  `--sample-rate` match the loudness command, whose decode is
+  shared so the fitting can never drift. With no `--audio`
+  the exact-length silence placeholder reports honest zeros.
+  The summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file (`.json` full data,
+  `.csv` one row per scope and percentile, `.txt` summary)
+  landed via a temporary file moved into place only on
+  success, with scene/source-audio overwrite refusal. New
+  module `reelcrew/crest.py`; Python API: `measure_crest()`,
+  `crest_pcm()`, `crest_plan()`, `build_crest_command()`,
+  `format_crest_report()`, `format_crest_csv()`,
+  `infer_crest_format()`, `parse_percentiles()`, `CrestPlan`,
+  `ChannelCrest`, `PercentileLevel`, `CrestResult`,
+  `CrestError`, `CREST_REPORT_FORMATS`, `CREST_SAMPLE_RATES`,
+  `DEFAULT_PERCENTILES`, `CREST_DEFAULT_WINDOW`,
+  `CREST_MAX_PERCENTILES`.
+- Tests for plan defaults/trim/percentile sorting and
+  validation, percentile-list parsing, silence/fitted command
+  shape, sine and constant crest factors, two-level percentile
+  distributions with exact p100 and clipping counts,
+  quiet-then-loud dynamic range, window size and partial-tail
+  handling, silence and half-silence honesty, one silent
+  channel pooling, over-full-scale headroom, the no-audio
+  silence, padded-tail and looped fitted audio, JSON/CSV/text
+  report files, extension and overwrite refusals,
+  previous-report preservation on decode failure,
+  parent-folder creation, and CLI text/JSON/refusals.
+
 ## 0.25.0 — 2026-12-28
 
 - Per-window peak/RMS levels: `python3 -m reelcrew peaks

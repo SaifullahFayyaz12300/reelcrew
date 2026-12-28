@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -46,6 +46,9 @@ from .loudness import measure_loudness
 from .normalize import NormalizeError, export_normalized
 from .silence import SilenceError, detect_silence, format_silence_report
 from .peaks import PeaksError, format_peaks_report, measure_peaks
+from .crest import (DEFAULT_PERCENTILES as CREST_PERCENTILES,
+                    CrestError, format_crest_report, measure_crest,
+                    parse_percentiles)
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -778,6 +781,42 @@ def _run_peaks(args) -> int:
     return 0
 
 
+def _run_crest(args) -> int:
+    """Measure crest factor / dynamic range of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise CrestError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_crest(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            percentiles=parse_percentiles(args.percentiles)
+            if args.percentiles else CREST_PERCENTILES,
+            window=args.window)
+    except (SceneError, AudioError, CrestError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} crest report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_crest_report(result))
+    return 0
+
+
+
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
     try:
@@ -1489,6 +1528,49 @@ def main(argv: list[str] | None = None) -> int:
     _add_audio_args(p_peaks)
 
 
+    p_crest = sub.add_parser(
+        "crest",
+        help="measure crest factor and dynamic range of a "
+             "scene's fitted soundtrack (peak, RMS and their "
+             "difference, percentile levels of the sample "
+             "magnitudes and a window-RMS p95-p10 dynamic-range "
+             "estimate, "
+             "overall and per channel, linear and dBFS; the "
+             "--audio track trimmed/padded/looped, volume and "
+             "fades applied, exactly as it sits under the film "
+             "-- or the exact-length silence placeholder with "
+             "no --audio)")
+    p_crest.add_argument("scene", help="scene .html file")
+    p_crest.add_argument("-o", "--output", default=None,
+                         help="optional report file, .json, .csv "
+                              "or .txt (default: print only)")
+    p_crest.add_argument("--percentiles", default=None,
+                         metavar="LIST",
+                         help="comma-separated percentiles to "
+                              "report, each over 0 and at most "
+                              "100 (default 10,25,50,75,90,95,"
+                              "99,99.9)")
+    p_crest.add_argument("--window", type=float, default=0.1,
+                         metavar="SECONDS",
+                         help="RMS window for the dynamic-range "
+                              "estimate (default 0.1)")
+    p_crest.add_argument("--channels", type=int, default=2,
+                         metavar="N",
+                         help="1 = mono, 2 = stereo (default)")
+    p_crest.add_argument("--sample-rate", type=int, default=48000,
+                         metavar="HZ",
+                         help="scan sample rate (default 48000)")
+    p_crest.add_argument("--start", type=float, default=0.0,
+                         metavar="SECONDS",
+                         help="trim: start this far into the scene")
+    p_crest.add_argument("--duration", type=float, default=None,
+                         metavar="SECONDS",
+                         help="trim: scan only this many seconds")
+    p_crest.add_argument("--json", action="store_true",
+                         help="print the measurement (or the "
+                              "error) as JSON")
+    _add_audio_args(p_crest)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1726,6 +1808,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_silence(args)
     if args.command == "peaks":
         return _run_peaks(args)
+    if args.command == "crest":
+        return _run_crest(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":
