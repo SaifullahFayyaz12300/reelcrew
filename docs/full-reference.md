@@ -42,6 +42,10 @@ python3 -m reelcrew peaks examples/hello.html --audio music.mp3
 python3 -m reelcrew peaks examples/hello.html -o peaks.csv --audio voice.wav --window 0.05 --json
 python3 -m reelcrew crest examples/hello.html --audio music.mp3
 python3 -m reelcrew crest examples/hello.html -o crest.csv --audio voice.wav --percentiles 50,95,99 --json
+python3 -m reelcrew stereo examples/hello.html --audio music.mp3
+python3 -m reelcrew stereo examples/hello.html -o stereo.csv --audio voice.wav --window 1 --json
+python3 -m reelcrew offset examples/hello.html --audio music.mp3
+python3 -m reelcrew offset examples/hello.html -o offset.csv --audio voice.wav --window 1 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -906,6 +910,164 @@ python3 -m reelcrew crest scene.html --audio music.mp3 --start 10 --duration 30 
   `DEFAULT_PERCENTILES`, `CREST_DEFAULT_WINDOW`,
   `CREST_MAX_PERCENTILES`.
 
+## Stereo balance and phase
+
+`python3 -m reelcrew stereo scene.html --audio music.mp3`
+measures where a scene's fitted soundtrack sits between the
+speakers and whether the two channels agree with each other --
+the exact track as it sits under the film (trimmed, padded
+with silence or looped, volume-adjusted and faded to the
+scene, or to a `--start`/`--duration` trim window) -- overall
+and in fixed windows, so a track leaning to one side, a
+polarity-inverted channel, or a passage that flips out of
+phase is findable. With no `--audio` it scans the exact-length
+silence placeholder and every number reports honest zeros.
+
+```sh
+python3 -m reelcrew stereo scene.html --audio music.mp3
+python3 -m reelcrew stereo scene.html -o stereo.csv --audio voice.wav --window 1 --json
+python3 -m reelcrew stereo scene.html -o stereo.json --audio voice.wav --channels 1
+python3 -m reelcrew stereo scene.html --audio music.mp3 --start 10 --duration 30 --window 0.25
+```
+
+- Each scope (the whole scan, then each `--window SECONDS`
+  slice, default 0.5, last window short when the length does
+  not divide evenly, windows in scene seconds) reports
+  left/right sample peak and RMS, linear and dBFS
+  (`20 * log10(linear)`), the balance between them --
+  right-minus-left RMS in dB, positive leaning right, and a
+  pan position in -1..+1 -- and the phase correlation
+  between the channels: the Pearson correlation of the two
+  sample streams, means removed so a DC offset cannot fake
+  agreement. +1 is the same signal in both channels, 0 is
+  unrelated content, -1 is one channel polarity-inverted.
+- Mid/side RMS -- mid `(L + R) / 2`, side `(L - R) / 2` --
+  and the stereo width between them (side-minus-mid dB and
+  the side/mid ratio): dual mono has no side at all, wide
+  content sits near or above 0 dB. The mono fold-down (the
+  mid) reports its RMS, its loss in dB against the pooled
+  stereo power, and the share of energy that survives
+  folding to mono -- 1 for identical channels, about 0.5 for
+  unrelated equal channels, 0 for inverted ones -- which is
+  what a mono speaker or a platform mixdown keeps. Whether
+  the channels are sample-identical or exact polarity
+  opposites, and a plain phase verdict, are reported beside
+  the numbers, and the result names the most left-leaning,
+  most right-leaning and lowest-correlation windows and
+  counts the silent and negative-correlation ones.
+- Undefined numbers are `null` in JSON (an empty field in
+  CSV), never a made-up value: balance dB when either
+  channel is silent (the pan position still says hard left
+  or right), correlation when a channel is constant or
+  silent, width and mono-loss dB when the side or the
+  fold-down is exact silence, and every stereo number under
+  `--channels 1`, where there is no second channel to
+  compare.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as exported.
+  The summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file: `.json` for the
+  full data, `.csv` for one row per window, `.txt` for the
+  human summary.
+- Everything is validated before any output is written -- bad
+  channels, sample rate, window, a trim window running past
+  the scene end, fades longer than the window, or a window
+  so small it would produce over a million windows -- with a
+  plain error and no partial file. Decoding is the only
+  ffmpeg step; scanning is a streaming pure-Python pass that
+  keeps only running totals and the finished windows, so
+  long windows never buffer the whole track. The report
+  lands via a temporary file moved into place only on
+  success, so a failed scan never clobbers a previous
+  report, the source audio file, or the scene file itself.
+  Python API: `measure_stereo()`, `stereo_pcm()`,
+  `stereo_plan()`, `build_stereo_command()`,
+  `format_stereo_report()`, `format_stereo_csv()`,
+  `infer_stereo_format()`, `StereoPlan`, `StereoScope`,
+  `StereoWindow`, `StereoResult`, `StereoError`,
+  `STEREO_REPORT_FORMATS`, `STEREO_SAMPLE_RATES`,
+  `STEREO_DEFAULT_WINDOW`, `STEREO_MAX_WINDOWS`.
+
+## DC offset and drift
+
+`python3 -m reelcrew offset scene.html --audio music.mp3`
+measures whether a scene's fitted soundtrack sits on zero --
+the exact track as it sits under the film (trimmed, padded
+with silence or looped, volume-adjusted and faded to the
+scene, or to a `--start`/`--duration` trim window). A DC
+offset (a non-zero mean sample value, from a faulty
+interface, a one-sided edit, or a badly rendered synth)
+wastes headroom on one side, makes fades and cuts click, and
+fools meters and normalizers. With no `--audio` it scans the
+exact-length silence placeholder and every number reports
+honest zeros; a missing `--audio` file is an error, as is an
+undecodable one.
+
+```sh
+python3 -m reelcrew offset scene.html --audio music.mp3
+python3 -m reelcrew offset scene.html -o offset.csv --audio voice.wav --window 1 --json
+python3 -m reelcrew offset scene.html -o offset.json --audio voice.wav --channels 1
+python3 -m reelcrew offset scene.html --audio music.mp3 --start 10 --duration 30 --window 0.25
+```
+
+- Per channel and pooled across channels: the signed mean
+  (the offset itself), linear, as dBFS of its magnitude
+  (`20 * log10(|mean|)`), and as a percentage of full scale;
+  sample peak and RMS before DC removal and after removing
+  each channel's own mean (the correction an editor's
+  DC-removal step would make -- the after peak from the
+  signed extremes, the after RMS from the variance, both
+  exact), with the headroom removal returns in dB; the share
+  of the track's power that is DC (`mean**2 / rms**2`,
+  pooled from the per-channel means so opposite offsets
+  cannot cancel their way to a clean reading); and the
+  signed sample extremes. The pooled mean averages every
+  sample and can hide opposite channel offsets, so the
+  verdict always reads the worst channel.
+- The plain verdict follows the worst channel's offset
+  magnitude: under -60 dBFS negligible, under -40 dBFS
+  small, under -20 dBFS noticeable (remove before
+  mastering), at or over -20 dBFS severe; digital silence
+  verdicts as silence. Fixed `--window SECONDS` slices
+  (default 0.5, last window short, windows in scene seconds)
+  report each channel's mean, the pooled mean, and the drift
+  of each channel's window mean from its overall mean; the
+  result names the worst-drift and worst-offset windows and
+  counts the windows at/over -40 and -20 dBFS, so a baseline
+  that wanders is findable even when the overall mean looks
+  clean.
+- Undefined dBFS values are `null` in JSON (an empty field
+  in CSV), never a made-up floor: an exact-zero mean, drift,
+  or after-removal level (a constant signal is all DC).
+  `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as exported.
+  The summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file: `.json` for the
+  full data, `.csv` for one row per window, `.txt` for the
+  human summary.
+- Everything is validated before any output is written --
+  bad channels, sample rate, window, a trim window running
+  past the scene end, fades longer than the window, or a
+  window so small it would produce over a million windows --
+  with a plain error and no partial file. Decoding is the
+  only ffmpeg step; scanning is a streaming pure-Python pass
+  that keeps only running totals and the finished windows,
+  so long windows never buffer the whole track. The report
+  lands via a temporary file moved into place only on
+  success, so a failed scan never clobbers a previous
+  report, the source audio file, or the scene file itself.
+  Python API: `measure_offset()`, `offset_pcm()`,
+  `offset_plan()`, `build_offset_command()`,
+  `format_offset_report()`, `format_offset_csv()`,
+  `infer_offset_format()`, `offset_verdict()`, `OffsetPlan`,
+  `ChannelOffset`, `OffsetWindow`, `OffsetResult`,
+  `OffsetError`, `OFFSET_REPORT_FORMATS`,
+  `OFFSET_SAMPLE_RATES`, `OFFSET_DEFAULT_WINDOW`,
+  `OFFSET_MAX_WINDOWS`, `OFFSET_NEGLIGIBLE_DBFS`,
+  `OFFSET_SMALL_DBFS`, `OFFSET_NOTICEABLE_DBFS`.
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1478,7 +1640,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its

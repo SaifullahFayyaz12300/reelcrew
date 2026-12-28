@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -49,6 +49,8 @@ from .peaks import PeaksError, format_peaks_report, measure_peaks
 from .crest import (DEFAULT_PERCENTILES as CREST_PERCENTILES,
                     CrestError, format_crest_report, measure_crest,
                     parse_percentiles)
+from .stereo import StereoError, format_stereo_report, measure_stereo
+from .offset import OffsetError, format_offset_report, measure_offset
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -816,6 +818,71 @@ def _run_crest(args) -> int:
     return 0
 
 
+def _run_stereo(args) -> int:
+    """Measure stereo balance/phase of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise StereoError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_stereo(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            window=args.window)
+    except (SceneError, AudioError, StereoError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} stereo report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_stereo_report(result))
+    return 0
+
+
+def _run_offset(args) -> int:
+    """Measure DC offset/drift of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise OffsetError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_offset(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            window=args.window)
+    except (SceneError, AudioError, OffsetError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} offset report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_offset_report(result))
+    return 0
+
 
 def _run_svg(args) -> int:
     """Export a scene as an animated (or static --at) SVG."""
@@ -1571,6 +1638,84 @@ def main(argv: list[str] | None = None) -> int:
                               "error) as JSON")
     _add_audio_args(p_crest)
 
+    p_stereo = sub.add_parser(
+        "stereo",
+        help="measure stereo balance and phase of a scene's "
+             "fitted soundtrack (left/right peak and RMS, "
+             "balance in dB and pan position, phase correlation "
+             "between the channels, mid/side width and the mono "
+             "fold-down loss, overall and in --window slices; "
+             "the --audio track trimmed/padded/looped, volume "
+             "and fades applied, exactly as it sits under the "
+             "film -- or the exact-length silence placeholder "
+             "with no --audio)")
+    p_stereo.add_argument("scene", help="scene .html file")
+    p_stereo.add_argument("-o", "--output", default=None,
+                          help="optional report file, .json, .csv "
+                               "or .txt (default: print only)")
+    p_stereo.add_argument("--window", type=float, default=0.5,
+                          metavar="SECONDS",
+                          help="balance/correlation window length "
+                               "in seconds (default 0.5; the "
+                               "last window may be short)")
+    p_stereo.add_argument("--channels", type=int, default=2,
+                          metavar="N",
+                          help="1 = mono, 2 = stereo (default)")
+    p_stereo.add_argument("--sample-rate", type=int, default=48000,
+                          metavar="HZ",
+                          help="scan sample rate (default 48000)")
+    p_stereo.add_argument("--start", type=float, default=0.0,
+                          metavar="SECONDS",
+                          help="trim: start this far into the scene "
+                               "(windows stay in scene seconds)")
+    p_stereo.add_argument("--duration", type=float, default=None,
+                          metavar="SECONDS",
+                          help="trim: scan only this many seconds")
+    p_stereo.add_argument("--json", action="store_true",
+                          help="print the measurement (or the "
+                               "error) as JSON")
+    _add_audio_args(p_stereo)
+
+    p_offset = sub.add_parser(
+        "offset",
+        help="measure DC offset and drift of a scene's fitted "
+             "soundtrack (signed mean per channel and pooled, "
+             "linear and dBFS, sample peak and RMS before vs "
+             "after removing each channel's mean, the share of "
+             "power that is DC, per --window drift with the "
+             "worst-drift and worst-offset windows named, and a "
+             "plain verdict from the worst channel; the --audio "
+             "track trimmed/padded/looped, volume and fades "
+             "applied, exactly as it sits under the film -- or "
+             "the exact-length silence placeholder with no "
+             "--audio)")
+    p_offset.add_argument("scene", help="scene .html file")
+    p_offset.add_argument("-o", "--output", default=None,
+                          help="optional report file, .json, .csv "
+                               "or .txt (default: print only)")
+    p_offset.add_argument("--window", type=float, default=0.5,
+                          metavar="SECONDS",
+                          help="drift window length in seconds "
+                               "(default 0.5; the last window "
+                               "may be short)")
+    p_offset.add_argument("--channels", type=int, default=2,
+                          metavar="N",
+                          help="1 = mono, 2 = stereo (default)")
+    p_offset.add_argument("--sample-rate", type=int, default=48000,
+                          metavar="HZ",
+                          help="scan sample rate (default 48000)")
+    p_offset.add_argument("--start", type=float, default=0.0,
+                          metavar="SECONDS",
+                          help="trim: start this far into the scene "
+                               "(windows stay in scene seconds)")
+    p_offset.add_argument("--duration", type=float, default=None,
+                          metavar="SECONDS",
+                          help="trim: scan only this many seconds")
+    p_offset.add_argument("--json", action="store_true",
+                          help="print the measurement (or the "
+                               "error) as JSON")
+    _add_audio_args(p_offset)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1810,6 +1955,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_peaks(args)
     if args.command == "crest":
         return _run_crest(args)
+    if args.command == "stereo":
+        return _run_stereo(args)
+    if args.command == "offset":
+        return _run_offset(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

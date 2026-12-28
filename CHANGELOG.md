@@ -1,5 +1,126 @@
 # Changelog
 
+## 0.28.0 — 2026-12-28
+
+- DC offset / drift: `python3 -m reelcrew offset scene.html
+  --audio music.mp3` measures whether a scene's fitted
+  soundtrack sits on zero -- the exact track as it sits
+  under the film (trimmed, padded with silence or looped,
+  volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window). Per channel and
+  pooled across channels it reports the signed mean (the
+  offset itself), linear, as dBFS of its magnitude, and as a
+  percentage of full scale; sample peak and RMS before DC
+  removal and after removing each channel's own mean (the
+  after peak from the signed extremes, the after RMS from
+  the variance, both exact), with the headroom removal
+  returns in dB; the share of the track's power that is DC
+  (pooled from the per-channel means, so opposite offsets
+  cannot cancel their way to a clean reading); and the
+  signed sample extremes. The verdict reads the worst
+  channel, never the pooled mean alone: under -60 dBFS
+  negligible, under -40 dBFS small, under -20 dBFS
+  noticeable (remove before mastering), at or over -20 dBFS
+  severe, and digital silence verdicts as silence. Fixed
+  `--window SECONDS` slices (default 0.5, last window short)
+  report each channel's mean, the pooled mean, and the drift
+  of each channel's window mean from its overall mean; the
+  result names the worst-drift and worst-offset windows and
+  counts the windows at/over -40 and -20 dBFS, so a wandering
+  baseline is findable even when the overall mean looks
+  clean. Undefined dBFS values are `null` in JSON (an empty
+  CSV field), never made up. `--channels` and
+  `--sample-rate` match the loudness command, whose decode
+  is shared so the fitting can never drift. With no
+  `--audio` the exact-length silence placeholder reports
+  honest zeros; a missing or undecodable `--audio` file is
+  an error. The summary prints as text, the full data as
+  JSON with `--json`, and/or to a `-o` report file (`.json`
+  full data, `.csv` one row per window, `.txt` summary)
+  landed via a temporary file moved into place only on
+  success, with scene/source-audio overwrite refusal. New
+  module `reelcrew/offset.py`; Python API:
+  `measure_offset()`, `offset_pcm()`, `offset_plan()`,
+  `build_offset_command()`, `format_offset_report()`,
+  `format_offset_csv()`, `infer_offset_format()`,
+  `offset_verdict()`, `OffsetPlan`, `ChannelOffset`,
+  `OffsetWindow`, `OffsetResult`, `OffsetError`,
+  `OFFSET_REPORT_FORMATS`, `OFFSET_SAMPLE_RATES`,
+  `OFFSET_DEFAULT_WINDOW`, `OFFSET_MAX_WINDOWS`,
+  `OFFSET_NEGLIGIBLE_DBFS`, `OFFSET_SMALL_DBFS`,
+  `OFFSET_NOTICEABLE_DBFS`.
+- Tests for plan defaults/trim and validation,
+  silence/fitted command shape, known per-channel and pooled
+  DC, peak/RMS before vs after removal with headroom and DC
+  power share, opposite offsets not cancelling the verdict,
+  clean-tone negligible reading, verdict thresholds and
+  boundaries, constant signal as all DC, silence and mono
+  honesty, window drift finding a wandering baseline, short
+  last window, the no-audio silence, fitted audio with known
+  DC, missing-audio error, padded-tail dilution, looped
+  fitted audio, JSON/CSV/text report files, extension and
+  overwrite refusals, previous-report preservation on decode
+  failure, parent-folder creation, and CLI text/JSON/errors.
+
+## 0.27.0 — 2026-12-28
+
+- Stereo balance / phase: `python3 -m reelcrew stereo
+  scene.html --audio music.mp3` measures where a scene's
+  fitted soundtrack sits between the speakers and whether
+  the two channels agree -- the exact track as it sits under
+  the film (trimmed, padded with silence or looped,
+  volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window) -- overall and in
+  fixed `--window SECONDS` slices (default 0.5, last window
+  short), so a track leaning to one side, a polarity-inverted
+  channel, or a passage that flips out of phase is findable.
+  Each scope reports left/right sample peak and RMS (linear
+  and dBFS), the balance between them (right-minus-left RMS
+  dB and a -1..+1 pan position), the phase correlation
+  between the channels (Pearson, means removed so DC cannot
+  fake agreement; +1 identical, 0 unrelated, -1 inverted),
+  mid/side RMS and the stereo width between them
+  (side-minus-mid dB), the mono fold-down RMS with its loss
+  in dB against the pooled stereo power and the share of
+  energy that survives folding to mono, whether the channels
+  are sample-identical (dual mono) or exact polarity
+  opposites, and a plain phase verdict. The result names the
+  most left-leaning, most right-leaning and
+  lowest-correlation windows and counts the silent and
+  negative-correlation ones. Undefined numbers are `null`
+  in JSON (an empty CSV field), never made up: balance dB
+  when either channel is silent, correlation when a channel
+  is constant or silent, width/mono-loss dB when the side or
+  the fold-down is exact silence, and every stereo number
+  under `--channels 1`. `--channels` and `--sample-rate`
+  match the loudness command, whose decode is shared so the
+  fitting can never drift. With no `--audio` the exact-length
+  silence placeholder reports honest zeros. The summary
+  prints as text, the full data as JSON with `--json`,
+  and/or to a `-o` report file (`.json` full data, `.csv`
+  one row per window, `.txt` summary) landed via a temporary
+  file moved into place only on success, with
+  scene/source-audio overwrite refusal. New module
+  `reelcrew/stereo.py`; Python API: `measure_stereo()`,
+  `stereo_pcm()`, `stereo_plan()`, `build_stereo_command()`,
+  `format_stereo_report()`, `format_stereo_csv()`,
+  `infer_stereo_format()`, `StereoPlan`, `StereoScope`,
+  `StereoWindow`, `StereoResult`, `StereoError`,
+  `STEREO_REPORT_FORMATS`, `STEREO_SAMPLE_RATES`,
+  `STEREO_DEFAULT_WINDOW`, `STEREO_MAX_WINDOWS`.
+- Tests for plan defaults/trim and validation,
+  silence/fitted command shape, dual-mono identity,
+  half-amplitude balance/pan/width, inverted-channel mono
+  cancellation, unrelated-channel correlation and fold-down
+  energy, one silent channel, silence and mono honesty, DC
+  not faking correlation, constant-channel undefined
+  correlation, window tiling/extremes and short last window,
+  the no-audio silence, fitted stereo balance, mono source
+  duplicated to dual mono, padded-tail and looped fitted
+  audio, JSON/CSV/text report files, extension and overwrite
+  refusals, previous-report preservation on decode failure,
+  parent-folder creation, and CLI text/JSON/refusals.
+
 ## 0.26.0 — 2026-12-28
 
 - Crest factor / dynamic range: `python3 -m reelcrew crest
