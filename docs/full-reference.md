@@ -52,6 +52,8 @@ python3 -m reelcrew spectrum examples/hello.html --audio music.mp3
 python3 -m reelcrew spectrum examples/hello.html -o spectrum.csv --audio voice.wav --fft-size 8192 --json
 python3 -m reelcrew zerocross examples/hello.html --audio music.mp3
 python3 -m reelcrew zerocross examples/hello.html -o zerocross.csv --audio voice.wav --channels 1 --json
+python3 -m reelcrew envelope examples/hello.html --audio music.mp3
+python3 -m reelcrew envelope examples/hello.html -o envelope.csv --audio voice.wav --window 0.05 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -1324,6 +1326,81 @@ python3 -m reelcrew zerocross scene.html --audio music.mp3 --start 10 --duration
   `ZEROCROSS_REPORT_FORMATS`, `ZEROCROSS_SAMPLE_RATES`,
   `ZEROCROSS_RATE_BANDS`.
 
+## Amplitude envelope
+
+`python3 -m reelcrew envelope scene.html --audio music.mp3`
+measures the shape of a scene's fitted soundtrack's
+loudness over time -- the exact track as it sits under the
+film (trimmed, padded with silence or looped,
+volume-adjusted and faded to the scene, or to a
+`--start`/`--duration` trim window). With no `--audio` it
+scans the exact-length silence placeholder and every
+number reports honest zeros; a missing `--audio` file is
+an error, as is an undecodable one.
+
+```sh
+python3 -m reelcrew envelope scene.html --audio music.mp3
+python3 -m reelcrew envelope scene.html -o envelope.csv --audio voice.wav --window 0.05 --json
+python3 -m reelcrew envelope scene.html -o envelope.json --audio voice.wav --channels 1
+python3 -m reelcrew envelope scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- The fitted track is cut into fixed windows (`--window`
+  seconds, default 0.01; the last window may be short, and
+  a window so small it would produce more than a million
+  windows is refused). Each window's peak and RMS are
+  measured per channel and pooled across channels (a pooled
+  window's RMS is over every channel's samples in it, its
+  peak the largest sample in any channel).
+- Per channel and pooled it reports the window count, the
+  sample peak and overall RMS, the mean, median, smallest
+  and largest window RMS, and the loudest window (largest
+  window RMS, first on a tie) with its index, start/end
+  times and peak. Attack is read against the loudest
+  window's RMS: the start of the first window reaching at
+  least 90% of it, and the classic 10%-to-90% rise time
+  from the first window reaching 10%, so a signal that
+  starts loud attacks in 0 s. Decay is the fall after the
+  peak: the first window after the loudest whose RMS is at
+  most 10% of it, timed from the loudest window's start; a
+  signal that never falls that far reports decay as `null`
+  in JSON (an empty field in CSV), never made up. Also
+  reported: the dynamic envelope range (largest over
+  smallest non-silent window RMS, in dB, so silence
+  windows never make it infinite) and how many windows,
+  and what percentage, sit below -40 dBFS window RMS,
+  silence included. The plain verdict names the pooled
+  dynamic range: `silence`, then `steady` (under 3 dB),
+  `gentle` (under 12 dB), `dynamic` (under 30 dB) and
+  `wide-dynamic`.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as
+  exported. The summary prints as text, the full data as
+  JSON with `--json`, and/or to a `-o` report file: `.json`
+  for the full data, `.csv` for one row per scope (pooled,
+  then each channel), `.txt` for the human summary.
+- Everything is validated before any output is written --
+  bad window, channels, sample rate, a trim window running
+  past the scene end, or fades longer than the window --
+  with a plain error and no partial file. Decoding is the
+  only ffmpeg step; scanning is a streaming pure-Python
+  pass keeping only the open window's totals and the
+  finished windows' RMS/peak. The report lands via a
+  temporary file moved into place only on success, so a
+  failed scan never clobbers a previous report, the source
+  audio file, or the scene file itself. Python API:
+  `measure_envelope()`, `envelope_pcm()`,
+  `envelope_plan()`, `build_envelope_command()`,
+  `format_envelope_report()`, `format_envelope_csv()`,
+  `infer_envelope_format()`, `envelope_verdict()`,
+  `EnvelopePlan`, `ChannelEnvelope`, `EnvelopeResult`,
+  `EnvelopeError`, `ENVELOPE_REPORT_FORMATS`,
+  `ENVELOPE_SAMPLE_RATES`, `ENVELOPE_DEFAULT_WINDOW`,
+  `ENVELOPE_MAX_WINDOWS`, `ENVELOPE_ATTACK_FRACTION`,
+  `ENVELOPE_DECAY_FRACTION`,
+  `ENVELOPE_QUIET_THRESHOLD_DBFS`.
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1896,7 +1973,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`/`clipping`/`spectrum`/`zerocross`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`/`clipping`/`spectrum`/`zerocross`/`envelope`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its

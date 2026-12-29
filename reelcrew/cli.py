@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|clipping|spectrum|zerocross|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|clipping|spectrum|zerocross|envelope|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -57,6 +57,8 @@ from .spectrum import (SpectrumError, format_spectrum_report,
                        measure_spectrum)
 from .zerocross import (ZerocrossError, format_zerocross_report,
                         measure_zerocross)
+from .envelope import (EnvelopeError, format_envelope_report,
+                       measure_envelope)
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -986,6 +988,39 @@ def _run_zerocross(args) -> int:
                   f"({result.report_format} zerocross report, "
                   f"{result.size_bytes / 1024:.1f} KiB)")
         sys.stdout.write(format_zerocross_report(result))
+    return 0
+
+
+def _run_envelope(args) -> int:
+    """Measure the amplitude envelope of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise EnvelopeError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_envelope(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            window=args.window)
+    except (SceneError, AudioError, EnvelopeError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} envelope report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_envelope_report(result))
     return 0
 
 
@@ -1943,6 +1978,44 @@ def main(argv: list[str] | None = None) -> int:
                                   "error) as JSON")
     _add_audio_args(p_zerocross)
 
+    p_envelope = sub.add_parser(
+        "envelope",
+        help="measure the amplitude envelope of a scene's "
+             "fitted soundtrack (windowed peak/RMS shape: "
+             "loudest window, 10%-to-90% attack, decay to "
+             "10% after the peak, dynamic envelope range, "
+             "mean/median window RMS and the share of "
+             "windows below -40 dBFS, per channel and "
+             "pooled; the --audio track trimmed/padded/"
+             "looped, volume and fades applied, exactly as "
+             "it sits under the film -- or the exact-length "
+             "silence placeholder with no --audio)")
+    p_envelope.add_argument("scene", help="scene .html file")
+    p_envelope.add_argument("-o", "--output", default=None,
+                            help="optional report file, .json, .csv "
+                                 "or .txt (default: print only)")
+    p_envelope.add_argument("--window", type=float, default=0.01,
+                            metavar="SECONDS",
+                            help="envelope window length in seconds "
+                                 "(default 0.01; the last window "
+                                 "may be short)")
+    p_envelope.add_argument("--channels", type=int, default=2,
+                            metavar="N",
+                            help="1 = mono, 2 = stereo (default)")
+    p_envelope.add_argument("--sample-rate", type=int, default=48000,
+                            metavar="HZ",
+                            help="scan sample rate (default 48000)")
+    p_envelope.add_argument("--start", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="trim: start this far into the scene")
+    p_envelope.add_argument("--duration", type=float, default=None,
+                            metavar="SECONDS",
+                            help="trim: scan only this many seconds")
+    p_envelope.add_argument("--json", action="store_true",
+                            help="print the measurement (or the "
+                                 "error) as JSON")
+    _add_audio_args(p_envelope)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -2192,6 +2265,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_spectrum(args)
     if args.command == "zerocross":
         return _run_zerocross(args)
+    if args.command == "envelope":
+        return _run_envelope(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

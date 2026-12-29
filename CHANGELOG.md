@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.32.0 — 2026-12-29
+
+- Amplitude envelope: `python3 -m reelcrew envelope
+  scene.html --audio music.mp3` measures the shape of a
+  scene's fitted soundtrack's loudness over time -- the
+  exact track as it sits under the film (trimmed, padded
+  with silence or looped, volume-adjusted and faded to the
+  scene or a `--start`/`--duration` trim window). The track
+  is cut into fixed windows (`--window`, default 0.01s; the
+  last may be short, more than a million windows refused)
+  and each window's peak and RMS are measured per channel
+  and pooled across channels (a pooled window's RMS is over
+  every channel's samples in it). Per channel and pooled
+  it reports the window count, sample peak and overall RMS,
+  the mean, median, smallest and largest window RMS, the
+  loudest window (largest window RMS, first on a tie) with
+  its index, start/end times and peak, the attack character
+  against the loudest window's RMS (the start of the first
+  window reaching 90% of it, and the classic 10%-to-90%
+  rise time, so a signal that starts loud attacks in 0s),
+  the decay after the peak (the first window after the
+  loudest at or below 10% of it, timed from the loudest
+  window's start; `null` in JSON, an empty CSV field, when
+  it never falls that far, never made up), the dynamic
+  envelope range (largest over smallest non-silent window
+  RMS in dB, so silence windows never make it infinite),
+  and how many windows and what percentage sit below
+  -40 dBFS window RMS, silence included. The verdict names
+  the pooled dynamic range (`silence`, `steady` under 3 dB,
+  `gentle` under 12 dB, `dynamic` under 30 dB,
+  `wide-dynamic`). `--channels` and `--sample-rate` match
+  the loudness command, whose decode is shared so the
+  fitting can never drift. With no `--audio` the
+  exact-length silence placeholder reports honest zeros; a
+  missing or undecodable `--audio` file is an error. The
+  summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file (`.json` full
+  data, `.csv` one row per scope, `.txt` summary) landed
+  via a temporary file moved into place only on success,
+  with scene/source-audio overwrite refusal. New module
+  `reelcrew/envelope.py`; Python API: `measure_envelope()`,
+  `envelope_pcm()`, `envelope_plan()`,
+  `build_envelope_command()`, `format_envelope_report()`,
+  `format_envelope_csv()`, `infer_envelope_format()`,
+  `envelope_verdict()`, `EnvelopePlan`, `ChannelEnvelope`,
+  `EnvelopeResult`, `EnvelopeError`,
+  `ENVELOPE_REPORT_FORMATS`, `ENVELOPE_SAMPLE_RATES`,
+  `ENVELOPE_DEFAULT_WINDOW`, `ENVELOPE_MAX_WINDOWS`,
+  `ENVELOPE_ATTACK_FRACTION`, `ENVELOPE_DECAY_FRACTION`,
+  `ENVELOPE_QUIET_THRESHOLD_DBFS`.
+- Tests for plan defaults/trim and validation (including
+  the window and million-window refusals), silence/fitted
+  command shape, a ramp-up-then-fall envelope with known
+  attack/decay/dynamic-range/quiet numbers, a decaying
+  exponential (instant attack, known decay point,
+  wide-dynamic), a constant level and a constant tone
+  (steady, no decay), silence honest zeros/nulls, stereo
+  pooled windows pooling samples while channels differ,
+  the -40 dBFS quiet threshold, partial last and oversized
+  windows, loudest-at-end never decaying, verdict band
+  edges, the no-audio silence, fitted audio decaying into
+  its padding, stereo with a silent channel, missing-audio
+  error, looped fitted audio staying loud, JSON/CSV/text
+  report files, extension and overwrite refusals,
+  previous-report preservation on decode failure,
+  parent-folder creation, and CLI text/JSON/errors.
+
 ## 0.31.0 — 2026-12-29
 
 - Zero crossings: `python3 -m reelcrew zerocross scene.html

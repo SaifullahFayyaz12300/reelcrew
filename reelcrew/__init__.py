@@ -163,6 +163,21 @@ from .zerocross import (REPORT_FORMATS as ZEROCROSS_REPORT_FORMATS,
                         infer_zerocross_format, measure_zerocross,
                         rate_band, zerocross_pcm, zerocross_plan,
                         zerocross_verdict)
+from .envelope import (REPORT_FORMATS as ENVELOPE_REPORT_FORMATS,
+                       SAMPLE_RATES as ENVELOPE_SAMPLE_RATES,
+                       DEFAULT_WINDOW as ENVELOPE_DEFAULT_WINDOW,
+                       MAX_WINDOWS as ENVELOPE_MAX_WINDOWS,
+                       ATTACK_FRACTION as ENVELOPE_ATTACK_FRACTION,
+                       DECAY_FRACTION as ENVELOPE_DECAY_FRACTION,
+                       QUIET_THRESHOLD_DBFS as
+                       ENVELOPE_QUIET_THRESHOLD_DBFS,
+                       ChannelEnvelope, EnvelopeError,
+                       EnvelopePlan, EnvelopeResult,
+                       build_envelope_command,
+                       envelope_pcm, envelope_plan,
+                       envelope_verdict, format_envelope_csv,
+                       format_envelope_report,
+                       infer_envelope_format, measure_envelope)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -174,7 +189,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.31.0"
+__version__ = "0.32.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -316,4 +331,14 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "zerocross_verdict", "rate_band",
            "ZEROCROSS_REPORT_FORMATS", "ZEROCROSS_SAMPLE_RATES",
            "ZEROCROSS_RATE_BANDS",
+           "EnvelopeError", "EnvelopePlan", "EnvelopeResult",
+           "ChannelEnvelope", "envelope_plan",
+           "build_envelope_command", "envelope_pcm",
+           "measure_envelope", "format_envelope_report",
+           "format_envelope_csv", "infer_envelope_format",
+           "envelope_verdict", "ENVELOPE_REPORT_FORMATS",
+           "ENVELOPE_SAMPLE_RATES", "ENVELOPE_DEFAULT_WINDOW",
+           "ENVELOPE_MAX_WINDOWS", "ENVELOPE_ATTACK_FRACTION",
+           "ENVELOPE_DECAY_FRACTION",
+           "ENVELOPE_QUIET_THRESHOLD_DBFS",
            "__version__"]
