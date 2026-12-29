@@ -46,6 +46,10 @@ python3 -m reelcrew stereo examples/hello.html --audio music.mp3
 python3 -m reelcrew stereo examples/hello.html -o stereo.csv --audio voice.wav --window 1 --json
 python3 -m reelcrew offset examples/hello.html --audio music.mp3
 python3 -m reelcrew offset examples/hello.html -o offset.csv --audio voice.wav --window 1 --json
+python3 -m reelcrew clipping examples/hello.html --audio music.mp3
+python3 -m reelcrew clipping examples/hello.html -o clipping.csv --audio voice.wav --window 1 --json
+python3 -m reelcrew spectrum examples/hello.html --audio music.mp3
+python3 -m reelcrew spectrum examples/hello.html -o spectrum.csv --audio voice.wav --fft-size 8192 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -1068,6 +1072,174 @@ python3 -m reelcrew offset scene.html --audio music.mp3 --start 10 --duration 30
   `OFFSET_MAX_WINDOWS`, `OFFSET_NEGLIGIBLE_DBFS`,
   `OFFSET_SMALL_DBFS`, `OFFSET_NOTICEABLE_DBFS`.
 
+## Clipping and near-clipping
+
+`python3 -m reelcrew clipping scene.html --audio music.mp3`
+measures whether a scene's fitted soundtrack ever runs out
+of room -- the exact track as it sits under the film
+(trimmed, padded with silence or looped, volume-adjusted
+and faded to the scene, or to a `--start`/`--duration` trim
+window). A sample at full scale is a sample whose top may
+have been cut off: harsh distortion on loud passages, and a
+master no platform encoder will treat kindly. With no
+`--audio` it scans the exact-length silence placeholder and
+every number reports honest zeros; a missing `--audio` file
+is an error, as is an undecodable one.
+
+```sh
+python3 -m reelcrew clipping scene.html --audio music.mp3
+python3 -m reelcrew clipping scene.html -o clipping.csv --audio voice.wav --window 1 --json
+python3 -m reelcrew clipping scene.html -o clipping.json --audio voice.wav --channels 1
+python3 -m reelcrew clipping scene.html --audio music.mp3 --start 10 --duration 30 --clip-threshold 0.98 --near-threshold 0.95
+```
+
+- Two thresholds on the sample magnitude, both adjustable:
+  **clipped** is `|sample| >= --clip-threshold` (default
+  0.999 of full scale, about -0.009 dBFS -- integer audio
+  tops out at 32767/32768, so a hard-clipped sample lands
+  here while an honest close peak does not), and
+  **near-clipped** is `--near-threshold <= |sample| <
+  --clip-threshold` (default 0.99, about -0.087 dBFS: not
+  cut off, but resampling, encoding, or a platform loudness
+  pass can push it over). The bands are disjoint;
+  `at_or_near` counts their union. Thresholds must satisfy
+  `0 < near < clip <= 1`.
+- Per channel and pooled across channels: clipped,
+  near-clipped and at-or-near counts and percentages, the
+  clipped split by sign (a one-sided clip points at a DC
+  offset), samples strictly over full scale (`> 1.0`,
+  possible in float after a volume boost), the sample peak
+  with headroom in dB, and the signed extremes. Clipped
+  *runs* -- maximal stretches of consecutive clipped
+  samples -- are counted with the longest run (samples,
+  milliseconds, and when it starts) and the first and last
+  clipped and near-clipped times in scene seconds, because
+  one isolated clipped sample and a 50 ms flat top are
+  different problems. Pooled runs are frame runs
+  (consecutive frames with any channel clipped), so a
+  stereo flat top is one pooled run, not two.
+- The plain verdict reads the worst evidence, never an
+  average: any clipped sample verdicts `clipped`, else any
+  near-clipped sample `near clipping (little headroom)`,
+  else `clean`; digital silence verdicts as `silence`.
+  Fixed `--window SECONDS` slices (default 0.5, last window
+  short, windows in scene seconds) report each channel's
+  clipped and near-clipped counts, the pooled counts, the
+  frames with any clipping, and the window peak; the result
+  names the worst channel and window and counts the clipped
+  and near-only windows, so the offending passage is
+  findable.
+- Undefined dBFS values are `null` in JSON (an empty field
+  in CSV), never a made-up floor: a silent peak or headroom.
+  `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as exported.
+  The summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file: `.json` for the
+  full data, `.csv` for one row per window, `.txt` for the
+  human summary.
+- Everything is validated before any output is written --
+  bad channels, sample rate, window, thresholds, a trim
+  window running past the scene end, fades longer than the
+  window, or a window so small it would produce over a
+  million windows -- with a plain error and no partial file.
+  Decoding is the only ffmpeg step; scanning is a streaming
+  pure-Python pass that keeps only running totals and the
+  finished windows, so long windows never buffer the whole
+  track. The report lands via a temporary file moved into
+  place only on success, so a failed scan never clobbers a
+  previous report, the source audio file, or the scene file
+  itself. Python API: `measure_clipping()`,
+  `clipping_pcm()`, `clipping_plan()`,
+  `build_clipping_command()`, `format_clipping_report()`,
+  `format_clipping_csv()`, `infer_clipping_format()`,
+  `clipping_verdict()`, `ClippingPlan`, `ChannelClipping`,
+  `ClippingWindow`, `ClippingResult`, `ClippingError`,
+  `CLIPPING_REPORT_FORMATS`, `CLIPPING_SAMPLE_RATES`,
+  `CLIPPING_DEFAULT_WINDOW`, `CLIPPING_MAX_WINDOWS`,
+  `DEFAULT_CLIP_THRESHOLD`, `DEFAULT_NEAR_THRESHOLD`.
+
+## Spectrum and frequency-band energy
+
+`python3 -m reelcrew spectrum scene.html --audio music.mp3`
+measures where a scene's fitted soundtrack's energy lives
+in frequency -- the exact track as it sits under the film
+(trimmed, padded with silence or looped, volume-adjusted
+and faded to the scene, or to a `--start`/`--duration` trim
+window). A mix can hit every loudness target and still be
+mud, thin, or harsh; the band shares, spectral centroid and
+dominant frequency tell those apart. With no `--audio` it
+scans the exact-length silence placeholder and every number
+reports honest zeros; a missing `--audio` file is an error,
+as is an undecodable one.
+
+```sh
+python3 -m reelcrew spectrum scene.html --audio music.mp3
+python3 -m reelcrew spectrum scene.html -o spectrum.csv --audio voice.wav --fft-size 8192 --json
+python3 -m reelcrew spectrum scene.html -o spectrum.json --audio voice.wav --channels 1
+python3 -m reelcrew spectrum scene.html --audio music.mp3 --start 10 --duration 30 --fft-size 2048
+```
+
+- The fitted track is cut into non-overlapping segments of
+  `--fft-size` samples (a power of two, 256-65536, default
+  4096; the last segment may be short and is zero-padded),
+  each Hann-windowed over its actual length and turned into
+  a power spectrum by a pure-Python radix-2 FFT. Segment
+  power spectra are summed one-sided (interior bins
+  doubled for the negative frequencies, DC and Nyquist
+  not), so every sample counts exactly once and louder
+  passages weigh in proportion to their energy.
+- Six bands cover 0 Hz to Nyquist with no gaps: **sub**
+  0-60 Hz, **bass** 60-250, **low-mid** 250-1000, **mid**
+  1000-4000, **high** 4000-10000, **air** 10000-Nyquist.
+  Edges above Nyquist (a low `--sample-rate`) clip to it,
+  and a band entirely above Nyquist reports honest zero.
+  Per channel and pooled across channels, each band reports
+  its energy, share of the total (fraction and percent) and
+  level relative to the total in dB; the shares sum to
+  100%. The pooled scope sums the channels' power spectra,
+  so a louder channel dominates in proportion to its
+  energy -- never a plain average of the channels' shares.
+- Also per channel and pooled: the power-weighted spectral
+  centroid (the energy's centre of gravity in Hz), the
+  spectral bandwidth around it, the 85% rolloff frequency
+  (below which 85% of the energy sits), the dominant
+  frequency (the strongest FFT bin, DC included, so a
+  constant offset reads as 0 Hz) with its band and share of
+  the energy, and the time-domain RMS and sample peak. The
+  plain verdict names the pooled dominant band (for example
+  `bass-dominant`); digital silence verdicts as `silence`,
+  with centroid, bandwidth, rolloff and dominant `null` in
+  JSON (an empty field in CSV), never made up.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as
+  exported. The summary prints as text, the full data as
+  JSON with `--json`, and/or to a `-o` report file: `.json`
+  for the full data, `.csv` for one row per band per scope
+  (pooled, then each channel), `.txt` for the human summary.
+- Everything is validated before any output is written --
+  bad channels, sample rate, FFT size, a trim window
+  running past the scene end, or fades longer than the
+  window -- with a plain error and no partial file.
+  Decoding is the only ffmpeg step; scanning is a streaming
+  pure-Python pass buffering at most one segment per
+  channel, so long windows never buffer the whole track.
+  The report lands via a temporary file moved into place
+  only on success, so a failed scan never clobbers a
+  previous report, the source audio file, or the scene file
+  itself. Python API: `measure_spectrum()`,
+  `spectrum_pcm()`, `spectrum_plan()`,
+  `build_spectrum_command()`, `format_spectrum_report()`,
+  `format_spectrum_csv()`, `infer_spectrum_format()`,
+  `spectrum_verdict()`, `band_for_frequency()`,
+  `SpectrumPlan`, `BandEnergy`, `ChannelSpectrum`,
+  `SpectrumResult`, `SpectrumError`,
+  `SPECTRUM_REPORT_FORMATS`, `SPECTRUM_SAMPLE_RATES`,
+  `SPECTRUM_BANDS`, `SPECTRUM_DEFAULT_FFT_SIZE`,
+  `SPECTRUM_MIN_FFT_SIZE`, `SPECTRUM_MAX_FFT_SIZE`,
+  `SPECTRUM_ROLLOFF_FRACTION`.
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1640,7 +1812,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`/`clipping`/`spectrum`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its

@@ -1,5 +1,141 @@
 # Changelog
 
+## 0.30.0 — 2026-12-29
+
+- Spectrum / frequency-band energy: `python3 -m reelcrew
+  spectrum scene.html --audio music.mp3` measures where a
+  scene's fitted soundtrack's energy lives in frequency --
+  the exact track as it sits under the film (trimmed,
+  padded with silence or looped, volume-adjusted and faded
+  to the scene or a `--start`/`--duration` trim window).
+  The fitted track is cut into non-overlapping Hann-windowed
+  FFT segments (`--fft-size`, a power of two 256-65536,
+  default 4096; the last segment may be short and is
+  zero-padded) with a pure-Python radix-2 FFT, and the
+  segment power spectra are summed one-sided (interior bins
+  doubled), so every sample counts once and louder passages
+  weigh in proportion to their energy. Six bands cover
+  0 Hz to Nyquist with no gaps -- sub 0-60, bass 60-250,
+  low-mid 250-1000, mid 1000-4000, high 4000-10000, air
+  10000-Nyquist (edges above Nyquist clip to it, a band
+  entirely above it reports honest zero) -- so per channel
+  and pooled across channels (pooled sums the channels'
+  power spectra, never an average of shares) each band
+  reports its energy, share of the total and level relative
+  to the total in dB, and the shares sum to 100%. Also per
+  channel and pooled: the power-weighted spectral centroid,
+  the spectral bandwidth around it, the 85% rolloff
+  frequency, the dominant frequency (strongest FFT bin, DC
+  included) with its band and share, and the time-domain
+  RMS and sample peak. The verdict names the pooled
+  dominant band (for example `bass-dominant`); digital
+  silence verdicts as `silence` with centroid, bandwidth,
+  rolloff and dominant `null` in JSON (an empty CSV field),
+  never made up. `--channels` and `--sample-rate` match the
+  loudness command, whose decode is shared so the fitting
+  can never drift. With no `--audio` the exact-length
+  silence placeholder reports honest zeros; a missing or
+  undecodable `--audio` file is an error. The summary prints
+  as text, the full data as JSON with `--json`, and/or to a
+  `-o` report file (`.json` full data, `.csv` one row per
+  band per scope, `.txt` summary) landed via a temporary
+  file moved into place only on success, with scene/source-
+  audio overwrite refusal. New module
+  `reelcrew/spectrum.py`; Python API: `measure_spectrum()`,
+  `spectrum_pcm()`, `spectrum_plan()`,
+  `build_spectrum_command()`, `format_spectrum_report()`,
+  `format_spectrum_csv()`, `infer_spectrum_format()`,
+  `spectrum_verdict()`, `band_for_frequency()`,
+  `SpectrumPlan`, `BandEnergy`, `ChannelSpectrum`,
+  `SpectrumResult`, `SpectrumError`,
+  `SPECTRUM_REPORT_FORMATS`, `SPECTRUM_SAMPLE_RATES`,
+  `SPECTRUM_BANDS`, `SPECTRUM_DEFAULT_FFT_SIZE`,
+  `SPECTRUM_MIN_FFT_SIZE`, `SPECTRUM_MAX_FFT_SIZE`,
+  `SPECTRUM_ROLLOFF_FRACTION`.
+- Tests for plan defaults/trim/FFT-size and validation,
+  silence/fitted command shape, bin-aligned tones landing
+  in each of the six bands with dominant frequency and
+  centroid on the tone, a known stereo mix's 80/10/10
+  pooled band shares and per-channel centroids, equal tones
+  splitting energy with rolloff/bandwidth/relative dB,
+  pooled energy weighting against a quiet channel, silence
+  zeros and nulls, DC and Nyquist extremes, band clipping
+  at a low sample rate, a short zero-padded segment, RMS/
+  peak, band-edge naming, the no-audio silence, fitted
+  audio with a known tone, stereo channels differing,
+  missing-audio error, looped fitted audio, JSON/CSV/text
+  report files, extension and overwrite refusals, previous-
+  report preservation on decode failure, parent-folder
+  creation, and CLI text/JSON/FFT-size flag/errors.
+
+## 0.29.0 — 2026-12-29
+
+- Clipping / near-clipping: `python3 -m reelcrew clipping
+  scene.html --audio music.mp3` measures whether a scene's
+  fitted soundtrack ever runs out of room -- the exact track
+  as it sits under the film (trimmed, padded with silence or
+  looped, volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window). Two thresholds on the
+  sample magnitude, both adjustable: clipped is
+  `|sample| >= --clip-threshold` (default 0.999 of full
+  scale, so a hard-clipped integer sample lands there while
+  an honest close peak does not) and near-clipped is
+  `--near-threshold <= |sample| < --clip-threshold` (default
+  0.99: not cut off, but resampling or encoding can push it
+  over); the bands are disjoint and `at_or_near` counts
+  their union. Per channel and pooled across channels it
+  reports clipped, near-clipped and at-or-near counts and
+  percentages, the clipped split by sign, samples strictly
+  over full scale, the sample peak with headroom in dB, and
+  the signed extremes. Clipped runs (maximal consecutive
+  stretches) are counted with the longest run in samples and
+  milliseconds and when it starts, plus first/last clipped
+  and near-clipped times in scene seconds; pooled runs are
+  frame runs (any channel clipped), so a stereo flat top is
+  one pooled run. The verdict reads the worst evidence: any
+  clipped sample is `clipped`, else any near-clipped sample
+  is `near clipping (little headroom)`, else `clean`, and
+  digital silence verdicts as `silence`. Fixed `--window
+  SECONDS` slices (default 0.5, last window short) report
+  per-channel and pooled counts, frames with any clipping,
+  and the window peak; the result names the worst channel
+  and window and counts clipped and near-only windows.
+  Undefined dBFS values are `null` in JSON (an empty CSV
+  field), never made up. `--channels` and `--sample-rate`
+  match the loudness command, whose decode is shared so the
+  fitting can never drift. With no `--audio` the exact-length
+  silence placeholder reports honest zeros; a missing or
+  undecodable `--audio` file is an error. The summary prints
+  as text, the full data as JSON with `--json`, and/or to a
+  `-o` report file (`.json` full data, `.csv` one row per
+  window, `.txt` summary) landed via a temporary file moved
+  into place only on success, with scene/source-audio
+  overwrite refusal. New module `reelcrew/clipping.py`;
+  Python API: `measure_clipping()`, `clipping_pcm()`,
+  `clipping_plan()`, `build_clipping_command()`,
+  `format_clipping_report()`, `format_clipping_csv()`,
+  `infer_clipping_format()`, `clipping_verdict()`,
+  `ClippingPlan`, `ChannelClipping`, `ClippingWindow`,
+  `ClippingResult`, `ClippingError`,
+  `CLIPPING_REPORT_FORMATS`, `CLIPPING_SAMPLE_RATES`,
+  `CLIPPING_DEFAULT_WINDOW`, `CLIPPING_MAX_WINDOWS`,
+  `DEFAULT_CLIP_THRESHOLD`, `DEFAULT_NEAR_THRESHOLD`.
+- Tests for plan defaults/trim/thresholds and validation,
+  silence/fitted command shape, hand-counted per-channel and
+  pooled clipped/near counts and percentages, sign split,
+  runs with longest run and first/last times (pooled frame
+  runs merging overlapping channel runs), peak/headroom and
+  extremes, over-full-scale samples, threshold boundaries
+  and custom thresholds, clean/near/silence verdicts, window
+  counts finding the passage, a run spanning a window
+  boundary, mono and short last window, the no-audio
+  silence, fitted audio with a known flat top, volume boost
+  creating clipping, missing-audio error, looped fitted
+  audio, JSON/CSV/text report files, extension and overwrite
+  refusals, previous-report preservation on decode failure,
+  parent-folder creation, and CLI text/JSON/threshold
+  flags/errors.
+
 ## 0.28.0 — 2026-12-28
 
 - DC offset / drift: `python3 -m reelcrew offset scene.html

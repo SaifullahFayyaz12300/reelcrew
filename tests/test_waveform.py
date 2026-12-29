@@ -479,7 +479,7 @@ class CliTests(unittest.TestCase):
 
 class MetaTests(unittest.TestCase):
     def test_version_and_exports(self):
-        self.assertEqual(__version__, "0.28.0")
+        self.assertEqual(__version__, "0.30.0")
         self.assertEqual(STYLES, ("bars", "envelope"))
         self.assertEqual(MARKERS,
                          ("none", "captions", "chapters", "both"))

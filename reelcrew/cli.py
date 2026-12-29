@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|clipping|spectrum|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -51,6 +51,10 @@ from .crest import (DEFAULT_PERCENTILES as CREST_PERCENTILES,
                     parse_percentiles)
 from .stereo import StereoError, format_stereo_report, measure_stereo
 from .offset import OffsetError, format_offset_report, measure_offset
+from .clipping import (ClippingError, format_clipping_report,
+                       measure_clipping)
+from .spectrum import (SpectrumError, format_spectrum_report,
+                       measure_spectrum)
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -881,6 +885,73 @@ def _run_offset(args) -> int:
                   f"({result.report_format} offset report, "
                   f"{result.size_bytes / 1024:.1f} KiB)")
         sys.stdout.write(format_offset_report(result))
+    return 0
+
+
+def _run_clipping(args) -> int:
+    """Measure clipping/near-clipping of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise ClippingError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_clipping(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            window=args.window, clip_threshold=args.clip_threshold,
+            near_threshold=args.near_threshold)
+    except (SceneError, AudioError, ClippingError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} clipping report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_clipping_report(result))
+    return 0
+
+
+def _run_spectrum(args) -> int:
+    """Measure spectrum/band energy of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise SpectrumError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_spectrum(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            fft_size=args.fft_size)
+    except (SceneError, AudioError, SpectrumError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} spectrum report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_spectrum_report(result))
     return 0
 
 
@@ -1716,6 +1787,95 @@ def main(argv: list[str] | None = None) -> int:
                                "error) as JSON")
     _add_audio_args(p_offset)
 
+    p_clipping = sub.add_parser(
+        "clipping",
+        help="measure clipping and near-clipping of a scene's "
+             "fitted soundtrack (per channel and pooled: clipped "
+             "samples at/over --clip-threshold of full scale "
+             "(default 0.999) and near-clipped samples from "
+             "--near-threshold (default 0.99) up to it, counts "
+             "and percentages, clipped runs with the longest "
+             "run and first/last clip times, peak and headroom, "
+             "per --window counts, and a plain clean / near "
+             "clipping / clipped verdict; the --audio track "
+             "trimmed/padded/looped, volume and fades applied, "
+             "exactly as it sits under the film -- or the "
+             "exact-length silence placeholder with no --audio)")
+    p_clipping.add_argument("scene", help="scene .html file")
+    p_clipping.add_argument("-o", "--output", default=None,
+                            help="optional report file, .json, .csv "
+                                 "or .txt (default: print only)")
+    p_clipping.add_argument("--window", type=float, default=0.5,
+                            metavar="SECONDS",
+                            help="reporting window length in seconds "
+                                 "(default 0.5; the last window "
+                                 "may be short)")
+    p_clipping.add_argument("--clip-threshold", type=float,
+                            default=0.999, metavar="LEVEL",
+                            help="|sample| at/over this fraction of "
+                                 "full scale counts as clipped "
+                                 "(default 0.999)")
+    p_clipping.add_argument("--near-threshold", type=float,
+                            default=0.99, metavar="LEVEL",
+                            help="|sample| at/over this but under "
+                                 "the clip threshold counts as "
+                                 "near-clipped (default 0.99)")
+    p_clipping.add_argument("--channels", type=int, default=2,
+                            metavar="N",
+                            help="1 = mono, 2 = stereo (default)")
+    p_clipping.add_argument("--sample-rate", type=int, default=48000,
+                            metavar="HZ",
+                            help="scan sample rate (default 48000)")
+    p_clipping.add_argument("--start", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="trim: start this far into the scene "
+                                 "(times stay in scene seconds)")
+    p_clipping.add_argument("--duration", type=float, default=None,
+                            metavar="SECONDS",
+                            help="trim: scan only this many seconds")
+    p_clipping.add_argument("--json", action="store_true",
+                            help="print the measurement (or the "
+                                 "error) as JSON")
+    _add_audio_args(p_clipping)
+
+    p_spectrum = sub.add_parser(
+        "spectrum",
+        help="measure the frequency spectrum of a scene's "
+             "fitted soundtrack (energy shares in sub/bass/"
+             "low-mid/mid/high/air bands, spectral centroid "
+             "and bandwidth, 85% rolloff and dominant "
+             "frequency, per channel and pooled; Hann-"
+             "windowed FFT segments, --fft-size a power of "
+             "two; the --audio track trimmed/padded/looped, "
+             "volume and fades applied, exactly as it sits "
+             "under the film -- or the exact-length silence "
+             "placeholder with no --audio)")
+    p_spectrum.add_argument("scene", help="scene .html file")
+    p_spectrum.add_argument("-o", "--output", default=None,
+                            help="optional report file, .json, .csv "
+                                 "or .txt (default: print only)")
+    p_spectrum.add_argument("--fft-size", type=int, default=4096,
+                            metavar="N",
+                            help="FFT segment size in samples, a "
+                                 "power of two 256-65536 "
+                                 "(default 4096)")
+    p_spectrum.add_argument("--channels", type=int, default=2,
+                            metavar="N",
+                            help="1 = mono, 2 = stereo (default)")
+    p_spectrum.add_argument("--sample-rate", type=int, default=48000,
+                            metavar="HZ",
+                            help="scan sample rate (default 48000)")
+    p_spectrum.add_argument("--start", type=float, default=0.0,
+                            metavar="SECONDS",
+                            help="trim: start this far into the scene")
+    p_spectrum.add_argument("--duration", type=float, default=None,
+                            metavar="SECONDS",
+                            help="trim: scan only this many seconds")
+    p_spectrum.add_argument("--json", action="store_true",
+                            help="print the measurement (or the "
+                                 "error) as JSON")
+    _add_audio_args(p_spectrum)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -1959,6 +2119,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_stereo(args)
     if args.command == "offset":
         return _run_offset(args)
+    if args.command == "clipping":
+        return _run_clipping(args)
+    if args.command == "spectrum":
+        return _run_spectrum(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

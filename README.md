@@ -10,7 +10,7 @@ Video made by code, not by an AI generator. You write a scene as HTML, reelcrew 
 
 - Join scenes into one film, with crossfades
 - Burn captions, add music and voice tracks
-- Measure and fix loudness for YouTube and socials, export per-window peak/RMS data, crest-factor/dynamic-range, stereo balance/phase and DC offset/drift reports
+- Measure and fix loudness for YouTube and socials, export per-window peak/RMS data, crest-factor/dynamic-range, stereo balance/phase, DC offset/drift, clipping/near-clipping and frequency-spectrum (band energy, centroid, dominant frequency) reports
 - Export MP4, WebM, ProRes MOV, GIF, WebP and stills
 - Check scenes for mistakes before you render
 
