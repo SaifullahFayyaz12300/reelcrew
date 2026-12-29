@@ -560,7 +560,7 @@ class CliTests(unittest.TestCase):
 
 class MetaTests(unittest.TestCase):
     def test_version_and_exports(self):
-        self.assertEqual(__version__, "0.30.0")
+        self.assertEqual(__version__, "0.31.0")
         self.assertEqual(REPORT_FORMATS, ("json", "csv", "txt"))
         self.assertEqual(OFFSET_REPORT_FORMATS, REPORT_FORMATS)
         self.assertEqual(OFFSET_SAMPLE_RATES, SAMPLE_RATES)

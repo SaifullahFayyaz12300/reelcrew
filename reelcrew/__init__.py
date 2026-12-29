@@ -152,6 +152,17 @@ from .spectrum import (REPORT_FORMATS as SPECTRUM_REPORT_FORMATS,
                        format_spectrum_csv, format_spectrum_report,
                        infer_spectrum_format, measure_spectrum,
                        spectrum_pcm, spectrum_plan, spectrum_verdict)
+from .zerocross import (REPORT_FORMATS as ZEROCROSS_REPORT_FORMATS,
+                        SAMPLE_RATES as ZEROCROSS_SAMPLE_RATES,
+                        RATE_BANDS as ZEROCROSS_RATE_BANDS,
+                        ChannelZerocross, ZerocrossError,
+                        ZerocrossPlan, ZerocrossResult,
+                        build_zerocross_command,
+                        format_zerocross_csv,
+                        format_zerocross_report,
+                        infer_zerocross_format, measure_zerocross,
+                        rate_band, zerocross_pcm, zerocross_plan,
+                        zerocross_verdict)
 from .webm import (WebmError, WebmPlan, WebmResult,
                    build_webm_command, export_webm, webm_plan)
 from .transcript import (FORMATS as TRANSCRIPT_FORMATS,
@@ -163,7 +174,7 @@ from .timeline import (Timeline, TimelineEntry, TimelineError,
                        TimelineResult, blend_frames, load_timeline,
                        parse_timeline, render_timeline)
 
-__version__ = "0.30.0"
+__version__ = "0.31.0"
 __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "draw_captions", "load_captions", "make_caption_track",
            "parse_captions", "parse_srt", "validate_captions",
@@ -297,4 +308,12 @@ __all__ = ["CaptionCue", "CaptionError", "CaptionTrack",
            "SPECTRUM_BANDS", "SPECTRUM_DEFAULT_FFT_SIZE",
            "SPECTRUM_MIN_FFT_SIZE", "SPECTRUM_MAX_FFT_SIZE",
            "SPECTRUM_ROLLOFF_FRACTION",
+           "ZerocrossError", "ZerocrossPlan", "ZerocrossResult",
+           "ChannelZerocross", "zerocross_plan",
+           "build_zerocross_command", "zerocross_pcm",
+           "measure_zerocross", "format_zerocross_report",
+           "format_zerocross_csv", "infer_zerocross_format",
+           "zerocross_verdict", "rate_band",
+           "ZEROCROSS_REPORT_FORMATS", "ZEROCROSS_SAMPLE_RATES",
+           "ZEROCROSS_RATE_BANDS",
            "__version__"]

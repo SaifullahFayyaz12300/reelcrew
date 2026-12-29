@@ -325,7 +325,7 @@ class CliTests(unittest.TestCase):
             self.assertFalse(Path(out).exists())
 
     def test_version(self):
-        self.assertEqual(__version__, "0.30.0")
+        self.assertEqual(__version__, "0.31.0")
 
 
 if __name__ == "__main__":

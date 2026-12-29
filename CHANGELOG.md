@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.31.0 — 2026-12-29
+
+- Zero crossings: `python3 -m reelcrew zerocross scene.html
+  --audio music.mp3` measures how often a scene's fitted
+  soundtrack's waveform crosses zero -- the exact track as
+  it sits under the film (trimmed, padded with silence or
+  looped, volume-adjusted and faded to the scene or a
+  `--start`/`--duration` trim window). A crossing is a
+  change of sign between nonzero samples: exact zeros are
+  neither positive nor negative, so touching zero and
+  returning to the same sign is not a crossing, while
+  passing through a zero run to the other sign is exactly
+  one, positioned by linear interpolation between the
+  bracketing nonzero samples. Per channel and pooled across
+  channels it reports the crossing count with its rising
+  (negative to positive) and falling split, crossings per
+  second, the implied frequency (half the crossing rate --
+  exact for a pure tone, a roughness/noisiness reading for
+  anything else) with its rate band (the spectrum command's
+  sub/bass/low-mid/mid/high/air edges), the mean, shortest
+  and longest interval between consecutive crossings, the
+  first and last crossing times, the longest gap without a
+  crossing (leading and trailing stretches included, so a
+  scope that never crosses reports the whole window), and
+  the RMS and sample peak. The pooled scope sums the
+  channels' crossings and divides by the channel-seconds
+  scanned, so its rate is the per-channel average --
+  identical stereo pools to the same rate, never double --
+  pooled intervals combine the channels' own intervals, and
+  the pooled longest gap is the longest single-channel gap.
+  The verdict names the pooled rate band (for example
+  `low-mid-rate`); digital silence verdicts as `silence`
+  and a non-silent signal that never crosses (DC offset,
+  one-sided) as `no crossings`, with implied frequency and
+  intervals `null` in JSON (an empty CSV field), never made
+  up. `--channels` and `--sample-rate` match the loudness
+  command, whose decode is shared so the fitting can never
+  drift. With no `--audio` the exact-length silence
+  placeholder reports honest zeros; a missing or
+  undecodable `--audio` file is an error. The summary prints
+  as text, the full data as JSON with `--json`, and/or to a
+  `-o` report file (`.json` full data, `.csv` one row per
+  scope, `.txt` summary) landed via a temporary file moved
+  into place only on success, with scene/source-audio
+  overwrite refusal. New module `reelcrew/zerocross.py`;
+  Python API: `measure_zerocross()`, `zerocross_pcm()`,
+  `zerocross_plan()`, `build_zerocross_command()`,
+  `format_zerocross_report()`, `format_zerocross_csv()`,
+  `infer_zerocross_format()`, `zerocross_verdict()`,
+  `rate_band()`, `ZerocrossPlan`, `ChannelZerocross`,
+  `ZerocrossResult`, `ZerocrossError`,
+  `ZEROCROSS_REPORT_FORMATS`, `ZEROCROSS_SAMPLE_RATES`,
+  `ZEROCROSS_RATE_BANDS`.
+- Tests for plan defaults/trim and validation, silence/
+  fitted command shape, known tones at 100/440/1000/6000 Hz
+  (crossing count, rising/falling split, rate, implied
+  frequency and band, mean/min/max interval, longest gap,
+  first/last crossing), stereo pooled rate as the
+  per-channel average and identical stereo pooling to the
+  same rate, exact-zero handling and interpolation between
+  unequal samples, silence and DC honest zeros/nulls, one
+  crossing and alternating samples, a held stretch as the
+  longest gap, RMS/peak, rate-band edges, the no-audio
+  silence, fitted audio with a known tone, stereo channels
+  differing, missing-audio error, looped fitted audio,
+  JSON/CSV/text report files, extension and overwrite
+  refusals, previous-report preservation on decode failure,
+  parent-folder creation, and CLI text/JSON/errors.
+
 ## 0.30.0 — 2026-12-29
 
 - Spectrum / frequency-band energy: `python3 -m reelcrew

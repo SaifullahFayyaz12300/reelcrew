@@ -50,6 +50,8 @@ python3 -m reelcrew clipping examples/hello.html --audio music.mp3
 python3 -m reelcrew clipping examples/hello.html -o clipping.csv --audio voice.wav --window 1 --json
 python3 -m reelcrew spectrum examples/hello.html --audio music.mp3
 python3 -m reelcrew spectrum examples/hello.html -o spectrum.csv --audio voice.wav --fft-size 8192 --json
+python3 -m reelcrew zerocross examples/hello.html --audio music.mp3
+python3 -m reelcrew zerocross examples/hello.html -o zerocross.csv --audio voice.wav --channels 1 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -1240,6 +1242,88 @@ python3 -m reelcrew spectrum scene.html --audio music.mp3 --start 10 --duration 
   `SPECTRUM_MIN_FFT_SIZE`, `SPECTRUM_MAX_FFT_SIZE`,
   `SPECTRUM_ROLLOFF_FRACTION`.
 
+## Zero crossings
+
+`python3 -m reelcrew zerocross scene.html --audio music.mp3`
+measures how often a scene's fitted soundtrack's waveform
+crosses zero -- the exact track as it sits under the film
+(trimmed, padded with silence or looped, volume-adjusted
+and faded to the scene, or to a `--start`/`--duration` trim
+window). A pure tone crosses twice per cycle, so the
+crossing rate implies a frequency without any FFT; noise
+and hiss cross far more often than the voice or music under
+them, a DC-offset or one-sided signal may never cross, and
+a long stretch with no crossing is a held note, a rumble,
+or a gap. With no `--audio` it scans the exact-length
+silence placeholder and every number reports honest zeros;
+a missing `--audio` file is an error, as is an undecodable
+one.
+
+```sh
+python3 -m reelcrew zerocross scene.html --audio music.mp3
+python3 -m reelcrew zerocross scene.html -o zerocross.csv --audio voice.wav --channels 1 --json
+python3 -m reelcrew zerocross scene.html -o zerocross.json --audio voice.wav --sample-rate 44100
+python3 -m reelcrew zerocross scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- A crossing is a change of sign between nonzero samples.
+  Exact-zero samples are neither positive nor negative, so
+  touching zero and returning to the same sign is not a
+  crossing, while passing through a run of zeros to the
+  other sign is exactly one. Each crossing's position is
+  linearly interpolated between the bracketing nonzero
+  samples, so intervals are measured to a fraction of a
+  sample. Crossings are split by direction: rising
+  (negative to positive) and falling (positive to
+  negative).
+- Per channel and pooled across channels it reports the
+  crossing count and rising/falling split, crossings per
+  second, the implied frequency (half the crossing rate --
+  exact for a pure tone, a roughness reading for anything
+  else, never a pitch claim) with its rate band (the
+  spectrum command's sub/bass/low-mid/mid/high/air edges),
+  the mean, shortest and longest interval between
+  consecutive crossings, the first and last crossing times,
+  the longest gap without a crossing (leading and trailing
+  stretches included, so a scope that never crosses
+  reports the whole window), and the RMS and sample peak.
+  The pooled scope sums the channels' crossings and divides
+  by the channel-seconds scanned, so its rate is the
+  per-channel average (identical stereo pools to the same
+  rate, never double); pooled intervals combine the
+  channels' own intervals and the pooled longest gap is
+  the longest single-channel gap. The plain verdict names
+  the pooled rate band (for example `low-mid-rate`);
+  digital silence verdicts as `silence` and a non-silent
+  signal that never crosses as `no crossings`, with the
+  implied frequency and interval numbers `null` in JSON
+  (an empty field in CSV), never made up.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as
+  exported. The summary prints as text, the full data as
+  JSON with `--json`, and/or to a `-o` report file: `.json`
+  for the full data, `.csv` for one row per scope (pooled,
+  then each channel), `.txt` for the human summary.
+- Everything is validated before any output is written --
+  bad channels, sample rate, a trim window running past
+  the scene end, or fades longer than the window -- with a
+  plain error and no partial file. Decoding is the only
+  ffmpeg step; scanning is a streaming pure-Python pass
+  keeping only running totals per channel, so long windows
+  never buffer the whole track. The report lands via a
+  temporary file moved into place only on success, so a
+  failed scan never clobbers a previous report, the source
+  audio file, or the scene file itself. Python API:
+  `measure_zerocross()`, `zerocross_pcm()`,
+  `zerocross_plan()`, `build_zerocross_command()`,
+  `format_zerocross_report()`, `format_zerocross_csv()`,
+  `infer_zerocross_format()`, `zerocross_verdict()`,
+  `rate_band()`, `ZerocrossPlan`, `ChannelZerocross`,
+  `ZerocrossResult`, `ZerocrossError`,
+  `ZEROCROSS_REPORT_FORMATS`, `ZEROCROSS_SAMPLE_RATES`,
+  `ZEROCROSS_RATE_BANDS`.
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1812,7 +1896,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`/`clipping`/`spectrum`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`/`clipping`/`spectrum`/`zerocross`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its
