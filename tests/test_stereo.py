@@ -544,7 +544,7 @@ class CliTests(unittest.TestCase):
 
 class MetaTests(unittest.TestCase):
     def test_version_and_exports(self):
-        self.assertEqual(__version__, "0.32.0")
+        self.assertEqual(__version__, "0.34.0")
         self.assertEqual(REPORT_FORMATS, ("json", "csv", "txt"))
         self.assertEqual(STEREO_REPORT_FORMATS, REPORT_FORMATS)
         self.assertEqual(STEREO_SAMPLE_RATES, SAMPLE_RATES)

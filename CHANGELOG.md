@@ -1,5 +1,161 @@
 # Changelog
 
+## 0.34.0 — 2026-12-30
+
+- Tempo: `python3 -m reelcrew tempo scene.html --audio
+  music.mp3` measures the estimated tempo of a scene's
+  fitted soundtrack from its onset-energy envelope, on the
+  exact track as it sits under the film (trimmed, padded
+  with silence or looped, volume-adjusted and faded to the
+  scene or a `--start`/`--duration` trim window). The track
+  is cut into fixed windows (`--window`, default 0.01s; the
+  last may be short, more than a million windows refused,
+  and a window too wide to hold two hops per beat at the
+  fastest searched tempo refused) and each window's RMS
+  level is taken per channel and on the pooled scope, which
+  for tempo is the mono mix (channels averaged frame by
+  frame, so opposite-phase channels honestly cancel). The
+  onset flux is the positive RMS jump from the previous
+  window, with jumps under 5% of the loudest window's level
+  gated to zero so a steady tone's RMS ripple and a noise
+  bed's jitter do not fake onsets (the first window has no
+  predecessor and contributes no onset); the flux is lightly
+  smoothed and autocorrelated over the lags matching
+  `--min-bpm`..`--max-bpm` (default 40..240 BPM), and the
+  shortest lag reaching 90% of the best correlation is the
+  beat period -- not half the tempo at the double lag --
+  with parabolic interpolation for a sub-window period.
+  Strong offbeats can still read at double the felt tempo,
+  which narrowing `--max-bpm` settles. Per channel and
+  pooled it reports the window count, the onset count
+  (local flux peaks at least a quarter as strong as the
+  strongest), sample peak and overall RMS, and the
+  estimated BPM, beat interval in seconds, how many beats
+  the scanned length holds, and the confidence (the
+  autocorrelation at the beat lag, 0..1). A tempo is
+  reported only when the overall RMS reaches -50 dBFS and
+  confidence reaches 0.3, so silence, a steady tone, DC and
+  noise report no tempo: BPM, beat interval and beat count
+  are `null` in JSON, an empty CSV field, never made up,
+  while the confidence still shows the best correlation
+  found when there was one to measure. The verdict names
+  the pooled reading (`silence`, `no-tempo`,
+  `uncertain-tempo` under 0.6 confidence, else
+  `steady-tempo`). `--channels` and `--sample-rate` match
+  the loudness command, whose decode is shared so the
+  fitting can never drift. With no `--audio` the
+  exact-length silence placeholder reports honest zeros; a
+  missing or undecodable `--audio` file is an error. The
+  summary prints as text, the full data as JSON with
+  `--json`, and/or to a `-o` report file (`.json` full
+  data, `.csv` one row per scope, `.txt` summary) landed
+  via a temporary file moved into place only on success,
+  with scene/source-audio overwrite refusal. New module
+  `reelcrew/tempo.py`; Python API: `measure_tempo()`,
+  `tempo_pcm()`, `tempo_plan()`, `build_tempo_command()`,
+  `format_tempo_report()`, `format_tempo_csv()`,
+  `infer_tempo_format()`, `tempo_verdict()`, `TempoPlan`,
+  `ChannelTempo`, `TempoResult`, `TempoError`,
+  `TEMPO_REPORT_FORMATS`, `TEMPO_SAMPLE_RATES`,
+  `TEMPO_DEFAULT_WINDOW`, `TEMPO_MAX_WINDOWS`,
+  `TEMPO_DEFAULT_MIN_BPM`, `TEMPO_DEFAULT_MAX_BPM`,
+  `TEMPO_MIN_CONFIDENCE`, `TEMPO_STEADY_CONFIDENCE`,
+  `TEMPO_ONSET_THRESHOLD_DBFS`, `TEMPO_ONSET_GATE_FRACTION`.
+- Tests for plan defaults/trim and validation (including
+  the window, BPM-range and million-window refusals),
+  silence/fitted command shape, known click tracks across
+  the range (45 BPM not read at half tempo, 90/128/174 BPM
+  periods between windows, 120 and 200 BPM, beat interval
+  and beat count), weaker offbeats keeping the beat,
+  amplitude-modulated pulses, silence/steady-tone/DC/noise/
+  quiet/irregular/too-short no-tempo honesty, stereo
+  channels differing, opposite-phase channels cancelling in
+  the mono mix, a custom BPM range, partial last and
+  oversized windows, verdict band edges, the no-audio
+  silence, fitted audio clicks then padding, missing-audio
+  error, looped fitted audio, JSON/CSV/text report files,
+  extension and overwrite refusals, previous-report
+  preservation on decode failure, parent-folder creation,
+  and CLI text/JSON/errors.
+
+## 0.33.0 — 2026-12-30
+
+- Fundamental pitch: `python3 -m reelcrew pitch scene.html
+  --audio music.mp3` measures the fundamental pitch of a
+  scene's fitted soundtrack by autocorrelation -- the
+  repeating period a listener hears as a note -- on the
+  exact track as it sits under the film (trimmed, padded
+  with silence or looped, volume-adjusted and faded to the
+  scene or a `--start`/`--duration` trim window). The track
+  is cut into fixed windows (`--window`, default 0.05s; the
+  last may be short, more than a million windows refused,
+  and a window too short to hold two periods of the lowest
+  searched pitch refused) and each window is pitch-tracked
+  per channel and on the pooled scope, which for pitch is
+  the mono mix (channels averaged frame by frame, so
+  opposite-phase channels honestly cancel). In each window
+  the mean is removed, the window is block-averaged down
+  towards about 12 kHz, and the autocorrelation is read as
+  a YIN-style cumulative-mean normalised difference over
+  the lags matching `--min-frequency`..`--max-frequency`
+  (default 50..1000 Hz): the first difference dip under
+  0.1, descended to its local minimum, is the period, so a
+  low tone is neither read at the shortest lag nor an
+  octave low, with parabolic interpolation for a sub-sample
+  period. A window is voiced only when its RMS reaches
+  -50 dBFS and its confidence (overlap-normalised
+  autocorrelation at the winning lag, 0..1) reaches 0.5, so
+  silence, DC and noise report no pitch. Per channel and
+  pooled it reports the window count, voiced windows and
+  percentage, sample peak and overall RMS, and over the
+  voiced windows the median, mean, smallest and largest
+  pitch in Hz, the pitch range in semitones, and the mean,
+  median, smallest and largest confidence, plus the nearest
+  equal-tempered note to the median pitch (A4 = 440 Hz)
+  with its MIDI number and cents offset; with no voiced
+  window every pitch number is `null` in JSON, an empty CSV
+  field, never made up. The verdict names the pooled
+  reading (`silence`, `unvoiced`, `sparse-pitch` under 25%
+  voiced, `intermittent-pitch` under 75%, then
+  `steady-pitch` within a semitone or `varying-pitch`).
+  `--channels` and `--sample-rate` match the loudness
+  command, whose decode is shared so the fitting can never
+  drift. With no `--audio` the exact-length silence
+  placeholder reports honest zeros; a missing or
+  undecodable `--audio` file is an error. The summary
+  prints as text, the full data as JSON with `--json`,
+  and/or to a `-o` report file (`.json` full data, `.csv`
+  one row per scope, `.txt` summary) landed via a temporary
+  file moved into place only on success, with
+  scene/source-audio overwrite refusal. New module
+  `reelcrew/pitch.py`; Python API: `measure_pitch()`,
+  `pitch_pcm()`, `pitch_plan()`, `build_pitch_command()`,
+  `format_pitch_report()`, `format_pitch_csv()`,
+  `infer_pitch_format()`, `pitch_verdict()`,
+  `note_for_frequency()`, `PitchPlan`, `ChannelPitch`,
+  `PitchResult`, `PitchError`, `PITCH_REPORT_FORMATS`,
+  `PITCH_SAMPLE_RATES`, `PITCH_DEFAULT_WINDOW`,
+  `PITCH_MAX_WINDOWS`, `PITCH_DEFAULT_MIN_FREQUENCY`,
+  `PITCH_DEFAULT_MAX_FREQUENCY`, `PITCH_MIN_CONFIDENCE`,
+  `PITCH_VOICED_THRESHOLD_DBFS`, `PITCH_NOTE_NAMES`.
+- Tests for plan defaults/trim and validation (including
+  the window, frequency-range and million-window
+  refusals), silence/fitted command shape, known tones
+  across the range (low 55 Hz not read at the shortest lag
+  or an octave off, 440 Hz as A4, 880 Hz, middle C),
+  harmonic-rich sawtooth/square tones, a two-note track
+  (min/max/median, varying verdict), tone-then-silence
+  voiced share, silence/DC/noise/quiet unvoiced honesty,
+  stereo channels differing, opposite-phase channels
+  cancelling in the mono mix, a custom frequency range,
+  partial last and oversized windows, note naming and
+  cents, verdict band edges, the no-audio silence, fitted
+  audio tone then padding, missing-audio error, looped
+  fitted audio, JSON/CSV/text report files, extension and
+  overwrite refusals, previous-report preservation on
+  decode failure, parent-folder creation, and CLI
+  text/JSON/errors.
+
 ## 0.32.0 — 2026-12-29
 
 - Amplitude envelope: `python3 -m reelcrew envelope

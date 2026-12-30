@@ -54,6 +54,10 @@ python3 -m reelcrew zerocross examples/hello.html --audio music.mp3
 python3 -m reelcrew zerocross examples/hello.html -o zerocross.csv --audio voice.wav --channels 1 --json
 python3 -m reelcrew envelope examples/hello.html --audio music.mp3
 python3 -m reelcrew envelope examples/hello.html -o envelope.csv --audio voice.wav --window 0.05 --json
+python3 -m reelcrew pitch examples/hello.html --audio music.mp3
+python3 -m reelcrew pitch examples/hello.html -o pitch.csv --audio voice.wav --window 0.1 --json
+python3 -m reelcrew tempo examples/hello.html --audio music.mp3
+python3 -m reelcrew tempo examples/hello.html -o tempo.csv --audio music.mp3 --max-bpm 180 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -1401,6 +1405,181 @@ python3 -m reelcrew envelope scene.html --audio music.mp3 --start 10 --duration 
   `ENVELOPE_DECAY_FRACTION`,
   `ENVELOPE_QUIET_THRESHOLD_DBFS`.
 
+## Fundamental pitch
+
+`python3 -m reelcrew pitch scene.html --audio music.mp3`
+measures the fundamental pitch of a scene's fitted
+soundtrack by autocorrelation -- the repeating period a
+listener hears as a note -- on the exact track as it sits
+under the film (trimmed, padded with silence or looped,
+volume-adjusted and faded to the scene, or to a
+`--start`/`--duration` trim window). With no `--audio` it
+scans the exact-length silence placeholder and every
+number reports honest zeros; a missing `--audio` file is
+an error, as is an undecodable one.
+
+```sh
+python3 -m reelcrew pitch scene.html --audio music.mp3
+python3 -m reelcrew pitch scene.html -o pitch.csv --audio voice.wav --window 0.1 --json
+python3 -m reelcrew pitch scene.html -o pitch.json --audio voice.wav --channels 1 --max-frequency 500
+python3 -m reelcrew pitch scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- The fitted track is cut into fixed windows (`--window`
+  seconds, default 0.05; the last window may be short, a
+  window so small it would produce more than a million
+  windows is refused, and a window too short to hold two
+  periods of the lowest searched pitch is refused too).
+  Each window is pitch-tracked per channel and on the
+  pooled scope, which for pitch is the mono mix (the
+  channels averaged frame by frame, so opposite-phase
+  channels honestly cancel, as a mono fold-down would).
+- In each window the mean is removed (a DC offset cannot
+  fake a period), the window is block-averaged down
+  towards about 12 kHz, and the autocorrelation is read as
+  a YIN-style cumulative-mean normalised difference over
+  the lags matching `--min-frequency`..`--max-frequency`
+  (default 50..1000 Hz): the first difference dip under
+  0.1, descended to its local minimum, is the period, so
+  a low tone is neither read at the shortest lag nor an
+  octave low. Parabolic interpolation gives a sub-sample
+  period. A window is voiced only when its RMS reaches
+  -50 dBFS and its confidence (the overlap-normalised
+  autocorrelation at the winning lag, 0..1) reaches 0.5,
+  so silence, DC and noise report no pitch.
+- Per channel and pooled it reports the window count, how
+  many windows are voiced and what percentage, the sample
+  peak and overall RMS, and over the voiced windows the
+  median, mean, smallest and largest pitch in Hz, the
+  pitch range in semitones, and the mean, median,
+  smallest and largest confidence. The headline note is
+  the nearest equal-tempered note to the median pitch
+  (A4 = 440 Hz) with its MIDI number and cents offset.
+  With no voiced window every pitch number is `null` in
+  JSON (an empty field in CSV), never made up. The plain
+  verdict names the pooled reading: `silence`, `unvoiced`,
+  then `sparse-pitch` (under 25% voiced),
+  `intermittent-pitch` (under 75%), and for a mostly
+  voiced track `steady-pitch` (range within a semitone)
+  or `varying-pitch`.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as
+  exported. The summary prints as text, the full data as
+  JSON with `--json`, and/or to a `-o` report file: `.json`
+  for the full data, `.csv` for one row per scope (pooled,
+  then each channel), `.txt` for the human summary.
+- Everything is validated before any output is written --
+  bad window, frequency range, channels, sample rate, a
+  trim window running past the scene end, or fades longer
+  than the window -- with a plain error and no partial
+  file. Decoding is the only ffmpeg step; scanning is a
+  streaming pure-Python pass keeping only the open
+  window's samples and the finished windows'
+  pitch/confidence. The report lands via a temporary file
+  moved into place only on success, so a failed scan never
+  clobbers a previous report, the source audio file, or
+  the scene file itself. Python API: `measure_pitch()`,
+  `pitch_pcm()`, `pitch_plan()`, `build_pitch_command()`,
+  `format_pitch_report()`, `format_pitch_csv()`,
+  `infer_pitch_format()`, `pitch_verdict()`,
+  `note_for_frequency()`, `PitchPlan`, `ChannelPitch`,
+  `PitchResult`, `PitchError`, `PITCH_REPORT_FORMATS`,
+  `PITCH_SAMPLE_RATES`, `PITCH_DEFAULT_WINDOW`,
+  `PITCH_MAX_WINDOWS`, `PITCH_DEFAULT_MIN_FREQUENCY`,
+  `PITCH_DEFAULT_MAX_FREQUENCY`, `PITCH_MIN_CONFIDENCE`,
+  `PITCH_VOICED_THRESHOLD_DBFS`, `PITCH_NOTE_NAMES`.
+
+## Tempo
+
+`python3 -m reelcrew tempo scene.html --audio music.mp3`
+measures the estimated tempo of a scene's fitted
+soundtrack from its onset-energy envelope, on the exact
+track as it sits under the film (trimmed, padded with
+silence or looped, volume-adjusted and faded to the
+scene, or to a `--start`/`--duration` trim window). With
+no `--audio` it scans the exact-length silence
+placeholder and every number reports honest zeros; a
+missing `--audio` file is an error, as is an undecodable
+one. The `beats` command plans cuts from a tempo you give
+it; this one estimates the tempo of the music itself.
+
+```sh
+python3 -m reelcrew tempo scene.html --audio music.mp3
+python3 -m reelcrew tempo scene.html -o tempo.csv --audio music.mp3 --max-bpm 180 --json
+python3 -m reelcrew tempo scene.html -o tempo.json --audio music.mp3 --channels 1 --min-bpm 60
+python3 -m reelcrew tempo scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- The fitted track is cut into fixed windows (`--window`
+  seconds, default 0.01; the last window may be short, a
+  window so small it would produce more than a million
+  windows is refused, and a window too wide to hold two
+  hops per beat at the fastest searched tempo is refused
+  too). Each window contributes its RMS level per channel
+  and on the pooled scope, which for tempo is the mono
+  mix (the channels averaged frame by frame, so
+  opposite-phase channels honestly cancel, as a mono
+  fold-down would).
+- The onset flux is how much the RMS level jumps from the
+  previous window, with jumps under 5% of the loudest
+  window's level gated to zero, so the small RMS ripple
+  of a steady tone and the jitter of a noise bed do not
+  fake onsets; the first window has no predecessor and
+  contributes no onset. The flux is lightly smoothed (a
+  five-window moving average) and autocorrelated over the
+  lags matching `--min-bpm`..`--max-bpm` (default
+  40..240 BPM): the shortest lag reaching 90% of the best
+  correlation is the beat period -- a true period and its
+  double correlate almost equally, and half the tempo is
+  not the tempo -- with parabolic interpolation for a
+  sub-window period. Strong offbeats can still read at
+  double the felt tempo; narrowing `--max-bpm` settles
+  that.
+- Per channel and pooled it reports the window count, the
+  onset count (local flux peaks at least a quarter as
+  strong as the strongest), the sample peak and overall
+  RMS, and the estimated tempo in BPM, the beat interval
+  in seconds, how many beats the scanned length holds at
+  that tempo, and the confidence (the autocorrelation at
+  the beat lag, 0..1). A tempo is reported only when the
+  overall RMS reaches -50 dBFS and confidence reaches
+  0.3, so silence, a steady tone, DC and noise report no
+  tempo: the BPM, beat interval and beat count are `null`
+  in JSON (an empty field in CSV), never made up, while
+  the confidence still shows the best correlation found
+  when there was one to measure. The plain verdict names
+  the pooled reading: `silence`, `no-tempo`, then
+  `uncertain-tempo` (confidence under 0.6) or
+  `steady-tempo`.
+- `--channels 1|2` defaults to stereo and `--sample-rate HZ`
+  to 48000, as in the loudness command, whose decode is
+  shared so both commands always scan the track as
+  exported. The summary prints as text, the full data as
+  JSON with `--json`, and/or to a `-o` report file: `.json`
+  for the full data, `.csv` for one row per scope (pooled,
+  then each channel), `.txt` for the human summary.
+- Everything is validated before any output is written --
+  bad window, BPM range, channels, sample rate, a trim
+  window running past the scene end, or fades longer than
+  the window -- with a plain error and no partial file.
+  Decoding is the only ffmpeg step; scanning is a streaming
+  pure-Python pass keeping only the open window's energy
+  and the finished windows' RMS levels. The report lands
+  via a temporary file moved into place only on success, so
+  a failed scan never clobbers a previous report, the
+  source audio file, or the scene file itself. Python API:
+  `measure_tempo()`, `tempo_pcm()`, `tempo_plan()`,
+  `build_tempo_command()`, `format_tempo_report()`,
+  `format_tempo_csv()`, `infer_tempo_format()`,
+  `tempo_verdict()`, `TempoPlan`, `ChannelTempo`,
+  `TempoResult`, `TempoError`, `TEMPO_REPORT_FORMATS`,
+  `TEMPO_SAMPLE_RATES`, `TEMPO_DEFAULT_WINDOW`,
+  `TEMPO_MAX_WINDOWS`, `TEMPO_DEFAULT_MIN_BPM`,
+  `TEMPO_DEFAULT_MAX_BPM`, `TEMPO_MIN_CONFIDENCE`,
+  `TEMPO_STEADY_CONFIDENCE`, `TEMPO_ONSET_THRESHOLD_DBFS`,
+  `TEMPO_ONSET_GATE_FRACTION`.
+
 ## Animated SVG export
 
 `python3 -m reelcrew svg scene.html -o preview.svg` exports one
@@ -1973,7 +2152,7 @@ where each musical beat lands on the film's frame grid:
 - The HTML is a scene description, not a browser: only the attributes
   above are read; other markup is ignored.
 - MP4 rendering (`render`, `timeline` and `batch`) requires
-  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`/`clipping`/`spectrum`/`zerocross`/`envelope`
+  `ffmpeg` with libx264 on PATH, and `gif`/`webp`/`apng`/`avif`/`webm`/`mov`/`soundtrack`/`waveform`/`loudness`/`normalize`/`silence`/`peaks`/`crest`/`stereo`/`offset`/`clipping`/`spectrum`/`zerocross`/`envelope`/`pitch`/`tempo`
   require `ffmpeg` (WebP also needs its libwebp encoder, AVIF its
   libaom-av1 encoder, WebM its libvpx-vp9 encoder and libopus
   for audio, MOV its prores_ks encoder, soundtrack/normalize MP3 its

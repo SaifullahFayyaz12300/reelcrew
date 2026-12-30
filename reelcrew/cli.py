@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|clipping|spectrum|zerocross|envelope|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|clipping|spectrum|zerocross|envelope|pitch|tempo|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -59,6 +59,8 @@ from .zerocross import (ZerocrossError, format_zerocross_report,
                         measure_zerocross)
 from .envelope import (EnvelopeError, format_envelope_report,
                        measure_envelope)
+from .pitch import PitchError, format_pitch_report, measure_pitch
+from .tempo import TempoError, format_tempo_report, measure_tempo
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -1021,6 +1023,74 @@ def _run_envelope(args) -> int:
                   f"({result.report_format} envelope report, "
                   f"{result.size_bytes / 1024:.1f} KiB)")
         sys.stdout.write(format_envelope_report(result))
+    return 0
+
+
+def _run_pitch(args) -> int:
+    """Measure the fundamental pitch of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise PitchError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_pitch(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            window=args.window, min_frequency=args.min_frequency,
+            max_frequency=args.max_frequency)
+    except (SceneError, AudioError, PitchError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} pitch report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_pitch_report(result))
+    return 0
+
+
+def _run_tempo(args) -> int:
+    """Measure the estimated tempo of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise TempoError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_tempo(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            window=args.window, min_bpm=args.min_bpm,
+            max_bpm=args.max_bpm)
+    except (SceneError, AudioError, TempoError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} tempo report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_tempo_report(result))
     return 0
 
 
@@ -2016,6 +2086,97 @@ def main(argv: list[str] | None = None) -> int:
                                  "error) as JSON")
     _add_audio_args(p_envelope)
 
+    p_pitch = sub.add_parser(
+        "pitch",
+        help="measure the fundamental pitch of a scene's "
+             "fitted soundtrack by autocorrelation (median/"
+             "mean/min/max Hz over voiced windows, voiced "
+             "window share, confidence and the nearest note, "
+             "per channel and on the pooled mono mix; the "
+             "--audio track trimmed/padded/looped, volume "
+             "and fades applied, exactly as it sits under "
+             "the film -- or the exact-length silence "
+             "placeholder with no --audio)")
+    p_pitch.add_argument("scene", help="scene .html file")
+    p_pitch.add_argument("-o", "--output", default=None,
+                         help="optional report file, .json, .csv "
+                              "or .txt (default: print only)")
+    p_pitch.add_argument("--window", type=float, default=0.05,
+                         metavar="SECONDS",
+                         help="pitch window length in seconds "
+                              "(default 0.05; the last window "
+                              "may be short)")
+    p_pitch.add_argument("--min-frequency", type=float, default=50.0,
+                         metavar="HZ",
+                         help="lowest fundamental searched "
+                              "(default 50)")
+    p_pitch.add_argument("--max-frequency", type=float, default=1000.0,
+                         metavar="HZ",
+                         help="highest fundamental searched "
+                              "(default 1000)")
+    p_pitch.add_argument("--channels", type=int, default=2,
+                         metavar="N",
+                         help="1 = mono, 2 = stereo (default)")
+    p_pitch.add_argument("--sample-rate", type=int, default=48000,
+                         metavar="HZ",
+                         help="scan sample rate (default 48000)")
+    p_pitch.add_argument("--start", type=float, default=0.0,
+                         metavar="SECONDS",
+                         help="trim: start this far into the scene")
+    p_pitch.add_argument("--duration", type=float, default=None,
+                         metavar="SECONDS",
+                         help="trim: scan only this many seconds")
+    p_pitch.add_argument("--json", action="store_true",
+                         help="print the measurement (or the "
+                              "error) as JSON")
+    _add_audio_args(p_pitch)
+
+    p_tempo = sub.add_parser(
+        "tempo",
+        help="measure the estimated tempo of a scene's "
+             "fitted soundtrack from its onset-energy "
+             "envelope (BPM by autocorrelation of gated "
+             "RMS flux, beat interval, estimated beats, "
+             "onset count and confidence, per channel and "
+             "on the pooled mono mix; the --audio track "
+             "trimmed/padded/looped, volume and fades "
+             "applied, exactly as it sits under the film "
+             "-- or the exact-length silence placeholder "
+             "with no --audio)")
+    p_tempo.add_argument("scene", help="scene .html file")
+    p_tempo.add_argument("-o", "--output", default=None,
+                         help="optional report file, .json, .csv "
+                              "or .txt (default: print only)")
+    p_tempo.add_argument("--window", type=float, default=0.01,
+                         metavar="SECONDS",
+                         help="onset window length in seconds "
+                              "(default 0.01; the last window "
+                              "may be short)")
+    p_tempo.add_argument("--min-bpm", type=float, default=40.0,
+                         metavar="BPM",
+                         help="slowest tempo searched "
+                              "(default 40)")
+    p_tempo.add_argument("--max-bpm", type=float, default=240.0,
+                         metavar="BPM",
+                         help="fastest tempo searched "
+                              "(default 240)")
+    p_tempo.add_argument("--channels", type=int, default=2,
+                         metavar="N",
+                         help="1 = mono, 2 = stereo (default)")
+    p_tempo.add_argument("--sample-rate", type=int, default=48000,
+                         metavar="HZ",
+                         help="scan sample rate (default 48000)")
+    p_tempo.add_argument("--start", type=float, default=0.0,
+                         metavar="SECONDS",
+                         help="trim: start this far into the scene")
+    p_tempo.add_argument("--duration", type=float, default=None,
+                         metavar="SECONDS",
+                         help="trim: scan only this many seconds")
+    p_tempo.add_argument("--json", action="store_true",
+                         help="print the measurement (or the "
+                              "error) as JSON")
+    _add_audio_args(p_tempo)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -2267,6 +2428,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_zerocross(args)
     if args.command == "envelope":
         return _run_envelope(args)
+    if args.command == "pitch":
+        return _run_pitch(args)
+    if args.command == "tempo":
+        return _run_tempo(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":
