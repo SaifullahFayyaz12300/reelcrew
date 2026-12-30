@@ -1,4 +1,4 @@
-"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|clipping|spectrum|zerocross|envelope|pitch|tempo|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
+"""Command line: ``python3 -m reelcrew render|inspect|check|storyboard|sheet|frame|frames|spritesheet|gif|webp|apng|avif|webm|mov|soundtrack|waveform|loudness|normalize|silence|peaks|crest|stereo|offset|clipping|spectrum|zerocross|envelope|pitch|tempo|key|captions|chapters|transcript|shotlist|palette|svg|timeline|batch|beats``."""
 
 from __future__ import annotations
 
@@ -61,6 +61,7 @@ from .envelope import (EnvelopeError, format_envelope_report,
                        measure_envelope)
 from .pitch import PitchError, format_pitch_report, measure_pitch
 from .tempo import TempoError, format_tempo_report, measure_tempo
+from .key import MusicalKeyError, format_key_report, measure_key
 from .timeline import TimelineError, load_timeline, render_timeline
 
 
@@ -1091,6 +1092,39 @@ def _run_tempo(args) -> int:
                   f"({result.report_format} tempo report, "
                   f"{result.size_bytes / 1024:.1f} KiB)")
         sys.stdout.write(format_tempo_report(result))
+    return 0
+
+
+def _run_key(args) -> int:
+    """Measure the estimated musical key of a fitted soundtrack."""
+    try:
+        if args.output:
+            from pathlib import Path
+            if Path(args.output).resolve() == Path(args.scene).resolve():
+                raise MusicalKeyError(
+                    "output would overwrite the scene file; choose a "
+                    "different -o path")
+        result = measure_key(
+            load_scene(args.scene), args.output, start=args.start,
+            duration=args.duration, audio=_audio_from_args(args),
+            channels=args.channels, sample_rate=args.sample_rate,
+            fft_size=args.fft_size)
+    except (SceneError, AudioError, MusicalKeyError) as exc:
+        if args.json:
+            # --json consumers always get JSON, success or failure.
+            print(json.dumps({"ok": False, "scene": args.scene,
+                              "error": str(exc)}, indent=2))
+        else:
+            print(f"reelcrew: error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.output is not None:
+            print(f"wrote {result.output} "
+                  f"({result.report_format} key report, "
+                  f"{result.size_bytes / 1024:.1f} KiB)")
+        sys.stdout.write(format_key_report(result))
     return 0
 
 
@@ -2177,6 +2211,45 @@ def main(argv: list[str] | None = None) -> int:
                               "error) as JSON")
     _add_audio_args(p_tempo)
 
+    p_key = sub.add_parser(
+        "key",
+        help="measure the estimated musical key of a scene's "
+             "fitted soundtrack from its chromagram (FFT "
+             "windows folded onto twelve pitch classes, "
+             "correlated against major/minor key profiles: "
+             "estimated tonic and mode, confidence, "
+             "runner-up and margin, pitch-class shares, "
+             "per channel and on the pooled mono mix; the "
+             "--audio track trimmed/padded/looped, volume "
+             "and fades applied, exactly as it sits under "
+             "the film -- or the exact-length silence "
+             "placeholder with no --audio)")
+    p_key.add_argument("scene", help="scene .html file")
+    p_key.add_argument("-o", "--output", default=None,
+                       help="optional report file, .json, .csv "
+                            "or .txt (default: print only)")
+    p_key.add_argument("--fft-size", type=int, default=8192,
+                       metavar="N",
+                       help="FFT window size in samples, a "
+                            "power of two (default 8192; the "
+                            "last window may be short)")
+    p_key.add_argument("--channels", type=int, default=2,
+                       metavar="N",
+                       help="1 = mono, 2 = stereo (default)")
+    p_key.add_argument("--sample-rate", type=int, default=48000,
+                       metavar="HZ",
+                       help="scan sample rate (default 48000)")
+    p_key.add_argument("--start", type=float, default=0.0,
+                       metavar="SECONDS",
+                       help="trim: start this far into the scene")
+    p_key.add_argument("--duration", type=float, default=None,
+                       metavar="SECONDS",
+                       help="trim: scan only this many seconds")
+    p_key.add_argument("--json", action="store_true",
+                       help="print the measurement (or the "
+                            "error) as JSON")
+    _add_audio_args(p_key)
+
     p_captions = sub.add_parser(
         "captions",
         help="export a scene's timed text as SRT/WebVTT subtitles "
@@ -2432,6 +2505,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_pitch(args)
     if args.command == "tempo":
         return _run_tempo(args)
+    if args.command == "key":
+        return _run_key(args)
     if args.command == "spritesheet":
         return _run_spritesheet(args)
     if args.command == "captions":

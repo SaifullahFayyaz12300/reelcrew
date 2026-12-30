@@ -1,5 +1,101 @@
 # Changelog
 
+## 0.35.0 — 2026-12-30
+
+- Musical key: `python3 -m reelcrew key scene.html --audio
+  music.mp3` measures the estimated musical key of a
+  scene's fitted soundtrack from its chromagram, on the
+  exact track as it sits under the film (trimmed, padded
+  with silence or looped, volume-adjusted and faded to the
+  scene or a `--start`/`--duration` trim window). The track
+  is cut into fixed FFT windows (`--fft-size`, default
+  8192 samples, a power of two from 1024 to 65536; the
+  last may be short and is zero-padded), each window is
+  Hann-windowed and transformed, and every bin between
+  50 and 5000 Hz adds its magnitude to the pitch class
+  (C, C#, ..., B) its frequency falls in, folding every
+  octave onto twelve classes, per channel and on the
+  pooled scope, which for key is the mono mix (channels
+  averaged frame by frame, so opposite-phase channels
+  honestly cancel). The summed chroma, normalised to
+  shares of the whole, is correlated against a major and
+  a minor key profile for each tonic -- 24 candidate keys,
+  the profiles weighting the tonic most, then the
+  dominant, the mediant and the other scale degrees, with
+  out-of-key classes low -- and the best fit is the
+  estimated key, its correlation (0..1) the confidence,
+  with the runner-up candidate and the margin over it
+  reported too, so a relative major/minor pair fitting
+  almost equally well reads as uncertain. Tonic names use
+  sharp spelling (C# major, never Db). A key is reported
+  only when the overall RMS reaches -50 dBFS, the best
+  correlation reaches 0.6, at least three pitch classes
+  hold a real share (5% each) of the chroma, no single
+  class holds more than half of it, the strongest class
+  stands clear of a flat chroma, and the winner beats the
+  runner-up by a real margin, so silence, DC, noise, a
+  steady single tone or drone, a bare power chord and a
+  chromatic wash report no key: key, tonic, mode,
+  runner-up and margin are `null` in JSON, an empty CSV
+  field, never made up, while the confidence still shows
+  the best correlation found when there was one to
+  measure. Per channel and pooled it also reports the
+  window count, sample peak and overall RMS, the twelve
+  pitch-class shares, how many classes hold a real share,
+  and the strongest class with its share. The verdict
+  names the pooled reading (`silence`, `no-key`,
+  `uncertain-key` under 0.85 confidence or a margin under
+  0.08, else `clear-key`). A key estimate summarises the
+  whole scanned window, so music that modulates reads as
+  whichever key dominates; trim to ask about one section.
+  `--channels` and `--sample-rate` match the loudness
+  command, whose decode is shared so the fitting can
+  never drift. With no `--audio` the exact-length silence
+  placeholder reports honest zeros; a missing or
+  undecodable `--audio` file is an error. The summary
+  prints as text, the full data as JSON with `--json`,
+  and/or to a `-o` report file (`.json` full data, `.csv`
+  one row per scope with the chroma shares as columns,
+  `.txt` summary) landed via a temporary file moved into
+  place only on success, with scene/source-audio
+  overwrite refusal. New module `reelcrew/key.py` (its
+  error type is `MusicalKeyError`, never shadowing
+  Python's own `KeyError`); Python API: `measure_key()`,
+  `key_pcm()`, `key_plan()`, `build_key_command()`,
+  `format_key_report()`, `format_key_csv()`,
+  `infer_key_format()`, `key_verdict()`, `KeyPlan`,
+  `ChannelKey`, `KeyResult`, `MusicalKeyError`,
+  `KEY_REPORT_FORMATS`, `KEY_SAMPLE_RATES`,
+  `KEY_DEFAULT_FFT_SIZE`, `KEY_MIN_FFT_SIZE`,
+  `KEY_MAX_FFT_SIZE`, `KEY_MIN_FREQUENCY`,
+  `KEY_MAX_FREQUENCY`, `KEY_NOTE_NAMES`,
+  `KEY_MAJOR_PROFILE`, `KEY_MINOR_PROFILE`,
+  `KEY_MIN_CONFIDENCE`, `KEY_CLEAR_CONFIDENCE`,
+  `KEY_CLEAR_MARGIN`, `KEY_MIN_MARGIN`,
+  `KEY_LEVEL_THRESHOLD_DBFS`, `KEY_SIGNIFICANT_SHARE`,
+  `KEY_MIN_PITCH_CLASSES`, `KEY_MIN_DOMINANT_SHARE`,
+  `KEY_MAX_DOMINANT_SHARE`.
+- Tests for plan defaults/trim and validation (including
+  the FFT-size refusals), silence/fitted command shape,
+  known major keys (C, G, D, F# and A# by sharp spelling)
+  and minor keys (A, D, E, B) from I-IV-V-I and i-iv-V-i
+  chord progressions, relative major/minor told apart,
+  C-major statistics (chroma shares summing to one,
+  runner-up and margin), harmonic-rich and bass-weighted
+  chords, major/minor scale melodies, a single triad
+  reading uncertain rather than clear,
+  silence/steady-tone/harmonic-tone/power-chord/noise/DC/
+  quiet/chromatic no-key honesty, stereo channels
+  differing, opposite-phase channels cancelling in the
+  mono mix, FFT sizes across the range, a partial last
+  window, the chroma band capped at Nyquist, verdict band
+  edges, the no-audio silence, fitted audio chords then
+  padding, missing-audio error, looped fitted audio,
+  JSON/CSV/text report files, extension and overwrite
+  refusals, previous-report preservation on decode
+  failure, parent-folder creation, and CLI
+  text/JSON/errors.
+
 ## 0.34.0 — 2026-12-30
 
 - Tempo: `python3 -m reelcrew tempo scene.html --audio

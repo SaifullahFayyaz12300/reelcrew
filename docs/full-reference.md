@@ -58,6 +58,8 @@ python3 -m reelcrew pitch examples/hello.html --audio music.mp3
 python3 -m reelcrew pitch examples/hello.html -o pitch.csv --audio voice.wav --window 0.1 --json
 python3 -m reelcrew tempo examples/hello.html --audio music.mp3
 python3 -m reelcrew tempo examples/hello.html -o tempo.csv --audio music.mp3 --max-bpm 180 --json
+python3 -m reelcrew key examples/hello.html --audio music.mp3
+python3 -m reelcrew key examples/hello.html -o key.csv --audio music.mp3 --json
 python3 -m reelcrew svg examples/hello.html -o hello.svg
 python3 -m reelcrew svg examples/hello.html -o poster.svg --at 1.5 --transparent
 python3 -m reelcrew frames examples/hello.html -o frames.zip
@@ -1579,6 +1581,108 @@ python3 -m reelcrew tempo scene.html --audio music.mp3 --start 10 --duration 30
   `TEMPO_DEFAULT_MAX_BPM`, `TEMPO_MIN_CONFIDENCE`,
   `TEMPO_STEADY_CONFIDENCE`, `TEMPO_ONSET_THRESHOLD_DBFS`,
   `TEMPO_ONSET_GATE_FRACTION`.
+
+## Musical key
+
+`python3 -m reelcrew key scene.html --audio music.mp3`
+measures the estimated musical key of a scene's fitted
+soundtrack from its chromagram, on the exact track as it
+sits under the film (trimmed, padded with silence or
+looped, volume-adjusted and faded to the scene, or to a
+`--start`/`--duration` trim window). With no `--audio`
+it scans the exact-length silence placeholder and every
+number reports honest zeros; a missing `--audio` file is
+an error, as is an undecodable one. The `pitch` command
+measures the note being sounded; this one estimates the
+key the music is in.
+
+```sh
+python3 -m reelcrew key scene.html --audio music.mp3
+python3 -m reelcrew key scene.html -o key.csv --audio music.mp3 --json
+python3 -m reelcrew key scene.html -o key.json --audio music.mp3 --channels 1 --fft-size 16384
+python3 -m reelcrew key scene.html --audio music.mp3 --start 10 --duration 30
+```
+
+- The fitted track is cut into fixed FFT windows
+  (`--fft-size` samples, default 8192, a power of two
+  from 1024 to 65536; the last window may be short and is
+  zero-padded). Each window is Hann-windowed and
+  transformed, and every bin between 50 and 5000 Hz --
+  below that is rumble and DC, above it mostly harmonic
+  fizz -- adds its magnitude to the pitch class (C, C#,
+  ..., B) its frequency falls in, folding every octave
+  onto twelve classes, per channel and on the pooled
+  scope, which for key is the mono mix (the channels
+  averaged frame by frame, so opposite-phase channels
+  honestly cancel, as a mono fold-down would).
+- The summed chroma, normalised to shares of the whole,
+  is correlated against a major and a minor key profile
+  for each tonic -- 24 candidate keys, the profiles
+  weighting the tonic most, then the dominant, the
+  mediant and the other scale degrees, with out-of-key
+  classes low. The best fit is the estimated key and its
+  correlation (0..1) is the confidence; the runner-up
+  candidate and the margin over it are reported too, so
+  a relative major/minor pair fitting almost equally
+  well reads as uncertain instead of certain. Tonic
+  names use sharp spelling (C# major, never Db).
+- A key is reported only when the overall RMS reaches
+  -50 dBFS, the best correlation reaches 0.6, at least
+  three pitch classes hold a real share (5% each) of the
+  chroma, no single class holds more than half of it,
+  the strongest class stands clear of a flat chroma, and
+  the winner beats the runner-up by a real margin, so
+  silence, DC, noise, a steady single tone or drone, a
+  bare power chord and a chromatic wash report no key:
+  the key, tonic, mode, runner-up and margin are `null`
+  in JSON (an empty field in CSV), never made up, while
+  the confidence still shows the best correlation found
+  when there was one to measure. Per channel and pooled
+  it also reports the window count, the sample peak and
+  overall RMS, the twelve pitch-class shares, how many
+  classes hold a real share, and the strongest class
+  with its share. The plain verdict names the pooled
+  reading: `silence`, `no-key`, then `uncertain-key`
+  (confidence under 0.85 or a margin under 0.08) or
+  `clear-key`.
+- A key estimate summarises the whole scanned window:
+  music that modulates, or a long intro in another key,
+  reads as whichever key dominates the scan, so trim
+  with `--start`/`--duration` to ask about one section
+  at a time.
+- `--channels 1|2` defaults to stereo and `--sample-rate
+  HZ` to 48000, as in the loudness command, whose decode
+  is shared so both commands always scan the track as
+  exported. The summary prints as text, the full data as
+  JSON with `--json`, and/or to a `-o` report file:
+  `.json` for the full data, `.csv` for one row per scope
+  (pooled, then each channel) with the chroma shares as
+  their own columns, `.txt` for the human summary.
+- Everything is validated before any output is written --
+  bad FFT size, channels, sample rate, a trim window
+  running past the scene end, or fades longer than the
+  window -- with a plain error and no partial file.
+  Decoding is the only ffmpeg step; scanning is a
+  streaming pure-Python pass keeping only the open FFT
+  window per scope and each scope's summed chroma. The
+  report lands via a temporary file moved into place
+  only on success, so a failed scan never clobbers a
+  previous report, the source audio file, or the scene
+  file itself. Python API: `measure_key()`, `key_pcm()`,
+  `key_plan()`, `build_key_command()`,
+  `format_key_report()`, `format_key_csv()`,
+  `infer_key_format()`, `key_verdict()`, `KeyPlan`,
+  `ChannelKey`, `KeyResult`, `MusicalKeyError`,
+  `KEY_REPORT_FORMATS`, `KEY_SAMPLE_RATES`,
+  `KEY_DEFAULT_FFT_SIZE`, `KEY_MIN_FFT_SIZE`,
+  `KEY_MAX_FFT_SIZE`, `KEY_MIN_FREQUENCY`,
+  `KEY_MAX_FREQUENCY`, `KEY_NOTE_NAMES`,
+  `KEY_MAJOR_PROFILE`, `KEY_MINOR_PROFILE`,
+  `KEY_MIN_CONFIDENCE`, `KEY_CLEAR_CONFIDENCE`,
+  `KEY_CLEAR_MARGIN`, `KEY_MIN_MARGIN`,
+  `KEY_LEVEL_THRESHOLD_DBFS`, `KEY_SIGNIFICANT_SHARE`,
+  `KEY_MIN_PITCH_CLASSES`, `KEY_MIN_DOMINANT_SHARE`,
+  `KEY_MAX_DOMINANT_SHARE`.
 
 ## Animated SVG export
 
